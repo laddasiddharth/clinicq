@@ -1,0 +1,201 @@
+// ClinicQ — Prisma schema (corrected from the PRD; see docs/PLAN.md "Changes to the PRD")
+// Tables and columns are snake_case in Postgres so raw SQL in the locking paths matches docs.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL") // Neon direct (non-pooled) URL for migrations
+}
+
+enum StaffRole {
+  OWNER
+  RECEPTIONIST
+  DOCTOR
+}
+
+enum QueueStatus {
+  OPEN
+  PAUSED
+  CLOSED
+}
+
+enum TokenStatus {
+  WAITING
+  CALLED
+  DONE
+  SKIPPED
+  CANCELLED
+}
+
+enum TokenSource {
+  QR
+  WALKIN
+  BOOKED
+}
+
+enum EventType {
+  CREATED
+  CALLED
+  DONE
+  SKIPPED
+  RECALLED
+  CANCELLED
+  NOTIFIED
+  UNDONE
+  QUEUE_PAUSED
+  QUEUE_RESUMED
+  QUEUE_CLOSED
+}
+
+model Clinic {
+  id        String   @id @default(uuid())
+  name      String
+  slug      String   @unique
+  address   String?
+  phone     String?
+  timezone  String   @default("Asia/Kolkata")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  staff   Staff[]
+  doctors Doctor[]
+
+  @@map("clinics")
+}
+
+model Staff {
+  id           String    @id @default(uuid())
+  clinicId     String    @map("clinic_id")
+  name         String
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  role         StaffRole
+  doctorId     String?   @unique @map("doctor_id") // set when role = DOCTOR
+  isActive     Boolean   @default(true) @map("is_active")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  clinic Clinic  @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  doctor Doctor? @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+  events Event[]
+
+  @@index([clinicId])
+  @@map("staff")
+}
+
+model Doctor {
+  id                String   @id @default(uuid())
+  clinicId          String   @map("clinic_id")
+  name              String
+  specialty         String?
+  dailyTokenLimit   Int      @default(60) @map("daily_token_limit")
+  avgConsultMinutes Int      @default(8) @map("avg_consult_minutes")
+  isActive          Boolean  @default(true) @map("is_active")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  clinic    Clinic        @relation(fields: [clinicId], references: [id], onDelete: Cascade)
+  hours     DoctorHours[]
+  queueDays QueueDay[]
+  staff     Staff?
+
+  @@index([clinicId])
+  @@map("doctors")
+}
+
+model DoctorHours {
+  id        String @id @default(uuid())
+  doctorId  String @map("doctor_id")
+  weekday   Int // 0 = Sunday ... 6 = Saturday
+  startTime String @map("start_time") // "09:00" clinic-local
+  endTime   String @map("end_time") // "13:00"; second row for an evening session
+
+  doctor Doctor @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@index([doctorId, weekday])
+  @@map("doctor_hours")
+}
+
+model QueueDay {
+  id             String      @id @default(uuid())
+  doctorId       String      @map("doctor_id")
+  date           DateTime    @db.Date // clinic-local date (D-14)
+  status         QueueStatus @default(OPEN)
+  currentTokenNo Int         @default(0) @map("current_token_no")
+  lastTokenNo    Int         @default(0) @map("last_token_no")
+  version        Int         @default(0) // optimistic concurrency (D-01); +1 on every mutation
+  createdAt      DateTime    @default(now()) @map("created_at")
+
+  doctor Doctor  @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  tokens Token[]
+  events Event[]
+
+  @@unique([doctorId, date])
+  @@map("queue_days")
+}
+
+model Token {
+  id               String      @id @default(uuid())
+  queueDayId       String      @map("queue_day_id")
+  tokenNo          Int         @map("token_no")
+  patientName      String      @map("patient_name")
+  patientPhone     String      @map("patient_phone") // E.164 (+91…), '' for walk-ins without phone, 'redacted' after 90 days
+  phoneVerified    Boolean     @default(false) @map("phone_verified")
+  source           TokenSource
+  status           TokenStatus @default(WAITING)
+  isPriority       Boolean     @default(false) @map("is_priority") // emergency walk-ins go next (D-08)
+  estimatedWaitMin Int?        @map("estimated_wait_min") // midpoint at creation, for accuracy metric
+  createdAt        DateTime    @default(now()) @map("created_at")
+  calledAt         DateTime?   @map("called_at")
+  startedAt        DateTime?   @map("started_at") // = calledAt (D-07)
+  doneAt           DateTime?   @map("done_at")
+  skippedAt        DateTime?   @map("skipped_at")
+  recalledAt       DateTime?   @map("recalled_at") // orders recalled tokens ahead (D-02)
+  cancelledAt      DateTime?   @map("cancelled_at")
+  notifiedAt       DateTime?   @map("notified_at")
+
+  queueDay QueueDay @relation(fields: [queueDayId], references: [id], onDelete: Cascade)
+  events   Event[]
+
+  @@unique([queueDayId, tokenNo])
+  @@index([queueDayId, status, tokenNo])
+  @@index([patientPhone])
+  @@map("tokens")
+}
+
+model Event {
+  id           String       @id @default(uuid())
+  tokenId      String?      @map("token_id")
+  queueDayId   String?      @map("queue_day_id")
+  type         EventType
+  fromStatus   TokenStatus? @map("from_status")
+  toStatus     TokenStatus? @map("to_status")
+  queueVersion Int?         @map("queue_version") // queue version after this action; Undo checks it (D-04)
+  meta         Json? // e.g. { previousCalledTokenId }
+  actorStaffId String?      @map("actor_staff_id") // null when the patient did it
+  at           DateTime     @default(now())
+
+  token    Token?    @relation(fields: [tokenId], references: [id], onDelete: Cascade)
+  queueDay QueueDay? @relation(fields: [queueDayId], references: [id], onDelete: Cascade)
+  actor    Staff?    @relation(fields: [actorStaffId], references: [id], onDelete: SetNull)
+
+  @@index([tokenId])
+  @@index([queueDayId, at])
+  @@map("events")
+}
+
+model OtpRequest {
+  id        String    @id @default(uuid())
+  phone     String
+  ip        String?
+  codeHash  String    @map("code_hash") // sha256(code + OTP_PEPPER); never the plain OTP
+  attempts  Int       @default(0)
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  @@index([phone, createdAt])
+  @@index([ip, createdAt])
+  @@map("otp_requests")
+}

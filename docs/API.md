@@ -1,0 +1,110 @@
+# API Contract
+
+Base: server `http://localhost:4000`, reached from the web app as `/api/*` (Next.js rewrite).
+All bodies are JSON and validated by Zod schemas in `packages/shared/src/schemas/`. Schema name in **bold**.
+Errors: `{ "error": { "code": "QUEUE_FULL", "message": "…", "details"?: {} } }`.
+
+## Shared types (`packages/shared/src/events/`)
+
+```ts
+type TokenStatus = 'WAITING' | 'CALLED' | 'DONE' | 'SKIPPED' | 'CANCELLED';
+type QueueStatus = 'OPEN' | 'PAUSED' | 'CLOSED';
+
+interface WaitEstimate { lowMin: number; highMin: number; avgConsultMinutes: number; paused: boolean }
+
+interface PublicQueueSnapshot {          // public room + TV
+  queueDayId: string; doctorId: string; doctorName: string;
+  status: QueueStatus; version: number;
+  current: { tokenNo: number; isPriority: boolean } | null;
+  next: { tokenNo: number; isPriority: boolean }[];   // up to 3
+  waitingCount: number; avgConsultMinutes: number;
+}
+
+interface StaffQueueSnapshot extends PublicQueueSnapshot {
+  tokens: { id: string; tokenNo: number; patientName: string; phoneMasked: string;
+            source: 'QR'|'WALKIN'|'BOOKED'; status: TokenStatus; isPriority: boolean;
+            createdAt: string; calledAt: string|null; recalledAt: string|null }[];
+  undoable: { eventId: string; label: string; expiresAt: string } | null;
+}
+
+interface TokenView {                    // GET /public/tokens/:id
+  id: string; tokenNo: number; isPriority: boolean; status: TokenStatus;
+  patientName: string;                   // only this token's own name
+  doctor: { id: string; name: string }; clinic: { name: string; slug: string };
+  queue: { queueDayId: string; status: QueueStatus; version: number; currentTokenNo: number | null };
+  peopleAhead: number; estimate: WaitEstimate | null;
+  message: string | null;                // "Doctor on a short break", "Clinic closed for today", …
+}
+```
+
+## Auth
+
+| Method | Path | Body | Response |
+|---|---|---|---|
+| POST | `/auth/login` | **LoginInput** `{ email, password }` | 200 `{ staff: { id, name, role, clinicId, doctorId } }` + cookie |
+| POST | `/auth/logout` | — | 204 |
+| GET | `/auth/me` | — | 200 `{ staff }` / 401 |
+
+## Public (no auth)
+
+| Method | Path | Body / query | Response | Phase |
+|---|---|---|---|---|
+| GET | `/public/clinics/:slug` | — | `{ clinic: {name, address, slug}, doctors: [{id, name, specialty, isOpenNow, nextOpenAt, waitingCount}] }` | 1 |
+| POST | `/public/doctors/:doctorId/tokens` | **CreateTokenInput** `{ patientName, patientPhone, otpTicket? }` | 201 `{ token: TokenView }` or 200 `{ token, existing: true }` | 1 (otpTicket required from 3) |
+| GET | `/public/tokens/:id` | — | `TokenView` | 1 |
+| DELETE | `/public/tokens/:id` | — | 200 `TokenView` (status CANCELLED). Only WAITING/SKIPPED can cancel. | 2 |
+| GET | `/public/queues/:queueDayId` | — | `PublicQueueSnapshot` | 2 |
+| GET | `/public/clinics/:slug/display` | — | `PublicQueueSnapshot[]` (all doctors today) | 2 |
+| POST | `/public/otp/send` | **OtpSendInput** `{ phone }` | 202 `{ requestId, expiresInSec }` | 3 |
+| POST | `/public/otp/verify` | **OtpVerifyInput** `{ requestId, code }` | 200 `{ otpTicket }` (signed JWT, 10 min, `{phone}`) | 3 |
+| POST | `/public/clinics/:slug/find-tokens` | `{ otpTicket }` | `{ tokens: TokenView[] }` | 3 |
+
+## Staff (cookie auth; all scoped to `req.staff.clinicId`)
+
+| Method | Path | Roles | Body | Response | Phase |
+|---|---|---|---|---|---|
+| GET | `/doctors` | all | — | doctors of my clinic | 1 |
+| GET | `/doctors/:id/today` | all | — | `StaffQueueSnapshot` (creates today's queue if needed) | 1 |
+| POST | `/doctors/:id/tokens` | OWNER, RECEPTIONIST | **WalkInInput** `{ patientName, patientPhone?, isPriority? }` | 201 `StaffQueueSnapshot` | 1 |
+| POST | `/queues/:queueDayId/next` | OWNER, RECEPTIONIST, DOCTOR(own) | **QueueActionInput** `{ expectedVersion }` | 200 `StaffQueueSnapshot` / 409 `STALE_STATE` with `details.snapshot` | 1 |
+| POST | `/tokens/:id/skip` | same | `{ expectedVersion }` | same | 1 |
+| POST | `/tokens/:id/recall` | same | `{ expectedVersion }` | same | 1 |
+| POST | `/tokens/:id/done` | same | `{ expectedVersion }` | same | 1 |
+| POST | `/queues/:queueDayId/pause` / `/resume` / `/close` | OWNER, RECEPTIONIST | `{ expectedVersion }` | same | 1 |
+| POST | `/queues/:queueDayId/undo` | OWNER, RECEPTIONIST | `{ eventId, expectedVersion }` | same | 1 |
+
+## Owner (Phase 4)
+
+| Method | Path | Body | Notes |
+|---|---|---|---|
+| POST | `/clinics` | **RegisterClinicInput** `{ clinic: {name, slug?, address, phone}, owner: {name, email, password} }` | public; creates clinic + owner, logs in |
+| PATCH | `/clinics/me` | **UpdateClinicInput** | |
+| POST/PATCH/DELETE | `/doctors`, `/doctors/:id` | **DoctorInput** | soft delete = `isActive=false` |
+| PUT | `/doctors/:id/hours` | **DoctorHoursInput** `[{weekday, startTime, endTime}]` | replaces all rows |
+| GET/POST/DELETE | `/staff`, `/staff/:id` | **StaffInput** | |
+| GET | `/clinics/me/qr` | — | PNG/SVG of `${WEB_URL}/c/${slug}` |
+| GET | `/clinics/me/reports?from=YYYY-MM-DD&to=YYYY-MM-DD&doctorId?` | — | see below |
+
+Reports response:
+```ts
+{ days: { date: string; served: number; noShows: number; cancelled: number;
+          avgWaitMin: number; avgConsultMin: number }[];
+  peakHours: { hour: number; tokens: number }[];   // clinic-local hour, by createdAt
+  totals: { served; noShowRate; avgWaitMin; avgConsultMin; estimateErrorMin } }
+```
+- wait = `calledAt − createdAt`; consult = `doneAt − startedAt`; no-show = ended SKIPPED.
+- `estimateErrorMin`: mean |estimated mid-point at creation − actual wait| — store `estimatedWaitMin` on token at creation (column `estimated_wait_min`). This is your resume metric.
+
+## Socket.IO
+
+Connect: `io(NEXT_PUBLIC_SOCKET_URL, { withCredentials: true })`.
+
+| Direction | Event | Payload |
+|---|---|---|
+| C→S | `join` | `{ room: 'queue', queueDayId }` · `{ room: 'staff', queueDayId }` (cookie checked) · `{ room: 'display', clinicSlug }` |
+| C→S | `leave` | same |
+| S→C | `queue:updated` | `PublicQueueSnapshot` |
+| S→C | `queue:staff-updated` | `StaffQueueSnapshot` |
+| S→C | `token:called` | `{ queueDayId, tokenNo, isPriority, doctorName }` (TV chime) |
+
+Client rules: on `connect` → re-join rooms → REST re-fetch. Ignore payloads whose `version` < local.

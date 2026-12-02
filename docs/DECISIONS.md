@@ -1,0 +1,81 @@
+# Decisions & Edge Cases
+
+Default answers so implementation is never blocked. Change after talking to the pilot clinic — and update this file (keep the D-number, add "Changed on <date>: …").
+
+## Architectural decisions (fixes to the PRD)
+
+| ID | Decision | Why |
+|---|---|---|
+| D-01 | Call-next / skip / recall / done / undo all lock `queue_days` row with `FOR UPDATE` and check `expectedVersion`. No `SKIP LOCKED`. | `SKIP LOCKED` on tokens lets 2 concurrent call-next requests call 2 different patients. Row lock serializes; version check turns the losing request into `409 STALE_STATE` instead of a second advance. |
+| D-02 | Recall: SKIPPED → WAITING with `recalledAt=now()`. Call-next order: `is_priority DESC, recalled_at ASC NULLS LAST, token_no ASC`. | Keeps the invariant "max one CALLED per queue"; recalled patient goes next as the PRD wants. |
+| D-03 | Same phone + same doctor + same normalized name (trim, lowercase) with an active token (WAITING/CALLED/SKIPPED) → return that token (200, `existing: true`). Different name → new token, max **3 active tokens per phone per clinic per day**. | Resolves the PRD conflict between "return existing" and "family members". |
+| D-04 | Events store `fromStatus`, `toStatus`, `meta` (JSON: e.g. previous CALLED token id). Undo reverses the latest staff event on that queue if < 30 s old and the queue version is still `eventVersion`. Only one level of undo. | Undo must know what to restore. |
+| D-05 | Two rooms per queue: public (numbers/counts) and staff (names, masked phones). | Privacy NFR. |
+| D-06 | Phones normalized to E.164 India (`+91XXXXXXXXXX`) on input; validated with a Zod regex `^[6-9]\d{9}$` after stripping `+91`/`0`. | One canonical form for dedupe and rate limiting. |
+| D-07 | `startedAt = calledAt` (set together). Consultation time = `doneAt − startedAt`. | PRD note; no separate "start" button. |
+| D-08 | Priority (emergency) walk-ins get a normal `tokenNo` (no gap for others) but `isPriority=true`; TV shows "E" instead of the number. | PRD. |
+| D-09 | Patient's token UUID is the only credential for viewing/cancelling it. | No patient accounts; UUID v4 is unguessable. |
+| D-10 | QueueDay created lazily (`INSERT … ON CONFLICT DO NOTHING`) by the first token or the first time staff open today's panel. No cron. | PRD. |
+| D-11 | Stale queue days (date < clinicToday) are closed on first touch: WAITING/SKIPPED → CANCELLED, CALLED → DONE, status CLOSED, events `QUEUE_CLOSED`. | Reports stay clean without a cron. |
+| D-12 | Rate limits: Phase 1–3 `express-rate-limit` memory store; Phase 4 Redis store. Token create: 10/IP/hour. OTP send: 3/phone/hour (DB count on `otp_requests`), 10/IP/hour. | PRD; DB count survives restarts. |
+| D-13 | API is reached via Next.js rewrite `/api/*` → server, so cookies are first-party. Socket connects directly to the server URL. | Avoids SameSite=None cross-site cookie pain. |
+| D-14 | Timestamps stored UTC; `QueueDay.date` is clinic-local date stored as `@db.Date`. | PRD note. |
+
+## Taking a token
+
+| Situation | Behaviour | Error code |
+|---|---|---|
+| Daily limit reached | Reject: "Today's tokens are full. Please visit tomorrow or call the clinic." Walk-ins by staff may exceed (panel shows a warning). | `QUEUE_FULL` 409 |
+| Outside hours | Allowed from 60 min before a session starts until session end. After last session: reject with next opening time in `details.nextOpenAt`. | `OUTSIDE_HOURS` 409 |
+| Doctor inactive / absent today | Hidden on `/c/:slug`. Absence = staff closes today's queue (status CLOSED) before opening. Existing tokens see "Doctor unavailable today, please contact the clinic." | `DOCTOR_UNAVAILABLE` 409 |
+| Duplicate (D-03) | Return existing token, 200, `existing: true`. | — |
+| > 3 active tokens on phone | Reject. | `PHONE_LIMIT` 409 |
+| Queue PAUSED | Token still issued; page shows "Doctor on a short break". | — |
+| Queue CLOSED | No new tokens; remaining WAITING → CANCELLED; patients see "Clinic closed for today." | `QUEUE_CLOSED` 409 |
+| Lost link | "Find my token" on clinic page: phone → OTP → list active tokens (Phase 3). | — |
+
+## Running the queue
+
+| Situation | Behaviour |
+|---|---|
+| Call next, nobody WAITING | Current CALLED → DONE, `currentTokenNo` unchanged, response `nextToken: null`, panel says "No one waiting." |
+| Call next while PAUSED | 409 `QUEUE_PAUSED`. Resume first. |
+| Skip | Only the CALLED token can be skipped (no-show). → SKIPPED, `skippedAt`. Queue stays without a CALLED token until Call next. |
+| Recall | SKIPPED → WAITING with `recalledAt` (D-02). |
+| Done | Only on CALLED. Idempotent: DONE on DONE returns 200 no-op. |
+| Double tap / two receptionists | Buttons disabled while in flight; server version check → 409 → client applies returned fresh state, shows toast "Queue was updated on another device". |
+| Undo | Within 30 s, last staff action only (D-04). |
+| Emergency | Priority walk-in (D-08). |
+| Pause / Resume | Status toggles, events `QUEUE_PAUSED` / `QUEUE_RESUMED`. CALLED token stays CALLED. |
+| Close day | Staff action: status CLOSED, apply D-11 cleanup now. |
+
+## Wait times & notifications
+
+| Situation | Behaviour |
+|---|---|
+| < 3 consultations done today | Use `doctor.avgConsultMinutes`. |
+| Outlier consultation | Exclude durations > 3× median. |
+| Doctor not started (no one called yet, before session start) | wait = minutes until session start + ahead × avg. |
+| Display | Range, rounded to 5 min: "15–20 min". 0 ahead and CALLED → "It's your turn". 0 ahead → "You're next". |
+| Notification fails | 3 retries (1 s, 5 s, 30 s). Log `NOTIFY_FAILED`. Patient page is the main signal. |
+| Joined with ≤ 2 ahead | Mark `notifiedAt` at creation (no message). |
+| Cancelled / skipped after notify | No more messages. |
+| Recall / priority changes position | Trigger recalculates "exactly 2 ahead" each time; `notifiedAt` prevents repeats. |
+
+## Data & abuse
+
+| Situation | Behaviour |
+|---|---|
+| Spam tokens | OTP (Phase 3) + rate limits (D-12). |
+| Retention | Nightly (Phase 4 job): `patient_phone` → `'redacted'` for tokens older than 90 days. Counts unaffected. |
+| Reception offline | Red "Offline" banner, buttons disabled, re-fetch on reconnect. F16 stretch: queued retries. |
+| Server restart | Nothing in memory; clients reconnect + re-fetch. |
+
+## Open questions for the pilot clinic
+
+- [ ] Separate queue per doctor, or one shared queue? (Current: per doctor.)
+- [ ] Recalled patients go next, or after 1–2 others? (Current: next. If "after N", add `recall_after` setting and order by a computed position.)
+- [ ] SMS or WhatsApp? (Affects Phase 3 provider + DLT registration.)
+- [ ] Priority for elderly / follow-ups? (Could reuse `isPriority` or add a `priorityReason`.)
+- [ ] Do they want the doctor's name or room number on the TV?
+- [ ] How many sessions per day (morning/evening)? Are tokens shared across sessions or reset?

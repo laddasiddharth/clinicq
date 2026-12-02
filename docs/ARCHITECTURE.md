@@ -1,0 +1,117 @@
+# Architecture
+
+## System diagram
+
+```
+ Patient phone          Receptionist laptop        Waiting-room TV
+ (Next.js /t/:id)       (Next.js /panel)           (Next.js /display/:slug)
+      │  REST (fetch)          │ REST + cookie            │
+      │  socket (public room)  │ socket (staff room)      │ socket (public room)
+      ▼                        ▼                          ▼
+ ┌──────────────────────────────────────────────────────────────┐
+ │  Next.js on Vercel  — rewrites /api/* → server (first-party  │
+ │  cookies), SSR patient pages                                 │
+ └──────────────────────────────────────────────────────────────┘
+                          │
+                          ▼
+ ┌──────────────────────────────────────────────────────────────┐
+ │  Express + Socket.IO on Render/Railway (TypeScript)          │
+ │  routes → services → prisma.$transaction → broadcast()       │
+ │  notifications/ (Notifier: console → MSG91/Telegram)         │
+ └──────────────────────────────────────────────────────────────┘
+          │                                  │ (Phase 4)
+          ▼                                  ▼
+   Neon PostgreSQL (Prisma)         Upstash Redis — socket.io adapter,
+                                    rate-limit store
+```
+
+## Request lifecycle for a queue action
+
+```
+POST /queues/:queueDayId/next  { expectedVersion }
+ 1. auth middleware → req.staff {id, clinicId, role}
+ 2. requireRole(OWNER, RECEPTIONIST, DOCTOR*)  (*doctor: own queue only)
+ 3. assertQueueDayInClinic(queueDayId, clinicId)
+ 4. prisma.$transaction(async tx => {
+      SELECT * FROM queue_days WHERE id = $1 FOR UPDATE;      -- serialize
+      if (version != expectedVersion) throw 409 STALE_STATE;
+      if (status != 'OPEN') throw 409 QUEUE_PAUSED;
+      UPDATE tokens SET status='DONE', done_at=now() WHERE queue_day_id=$1 AND status='CALLED';
+      SELECT id, token_no FROM tokens WHERE queue_day_id=$1 AND status='WAITING'
+        ORDER BY is_priority DESC, recalled_at ASC NULLS LAST, token_no ASC LIMIT 1;
+      UPDATE tokens SET status='CALLED', called_at=now(), started_at=now() WHERE id=$next;
+      UPDATE queue_days SET current_token_no=$no, version=version+1 WHERE id=$1;
+      INSERT events (...)  -- DONE for previous, CALLED for next
+    })
+ 5. after commit: broadcastQueue(queueDayId)  → computes snapshot, emits to both rooms
+ 6. after commit: notifications.checkAlmostTurn(queueDayId)  (Phase 3, fire-and-forget)
+ 7. respond 200 with staff snapshot (same shape as the staff socket payload)
+```
+
+Broadcast and notifications happen **after** commit — never inside the transaction.
+
+## Token numbering
+
+```
+INSERT INTO queue_days (id, doctor_id, date, ...) VALUES (...)
+  ON CONFLICT (doctor_id, date) DO NOTHING;           -- lazy daily queue (D-10)
+UPDATE queue_days SET last_token_no = last_token_no + 1, version = version + 1
+  WHERE doctor_id=$1 AND date=$2 RETURNING id, last_token_no, status;
+-- check status/limit; if over limit throw (transaction rolls back the increment)
+INSERT INTO tokens (...token_no = last_token_no...)
+```
+The `UPDATE … RETURNING` takes the row lock; the unique `(queue_day_id, token_no)` is the safety net.
+
+## Wait estimate (`backend/src/lib/estimate.ts`, pure function, unit-tested)
+
+```
+input: peopleAhead, lastDurations[] (minutes, up to 10 most recent done today),
+       defaultAvg, queueStatus, sessionStartsInMin
+avg = lastDurations.length < 3 ? defaultAvg
+    : mean(lastDurations.filter(d => d <= 3 * median(lastDurations)))
+base = sessionStartsInMin>0 ? sessionStartsInMin : 0
+low  = base + peopleAhead * avg * 0.85     → round down to 5
+high = base + peopleAhead * avg * 1.15     → round up to 5 (min width 5)
+paused → same numbers, flag `paused: true` (UI shows "Doctor on a short break")
+```
+"People ahead" for token T = WAITING tokens that would be called before T using the call-next ordering, + 1 if someone is currently CALLED.
+
+## Real-time
+
+| Room | Who joins | Payload |
+|---|---|---|
+| `queue:{queueDayId}` | patients, TV | `queue:updated` `PublicQueueSnapshot` (no names/phones), `token:called` |
+| `queue:{queueDayId}:staff` | authenticated staff of that clinic | `queue:staff-updated` `StaffQueueSnapshot` (full list, masked phones) |
+| `clinic:{clinicId}:display` | TV | lets one TV show all doctors of a clinic |
+
+- Client emits only `join` / `leave` with a room key; the server validates (staff rooms check the cookie JWT in the socket handshake).
+- On `connect` (incl. reconnect) client re-fetches via REST; socket events are hints, REST is truth.
+- Snapshots carry `version`; clients ignore events with `version <` what they have.
+- Phase 4: `@socket.io/redis-adapter` so multiple server instances share rooms.
+
+## Auth
+
+- Staff: `POST /auth/login` → JWT (12 h expiry — one clinic shift) in `httpOnly; Secure; SameSite=Lax` cookie via the Next.js rewrite proxy. Payload `{ sub, clinicId, role, doctorId? }`.
+- Patients: no account. The token's UUID in `/t/:tokenId` is the bearer capability. Cancel requires it. OTP (Phase 3) proves phone ownership at creation / for "Find my token".
+
+## Notifications (Phase 3)
+
+```ts
+interface Notifier { send(to: string, message: string): Promise<{ ok: boolean; providerId?: string }> }
+```
+Implementations: `ConsoleNotifier` (dev default), `TelegramNotifier` (free), `Msg91Notifier` (DLT template). Selected by `NOTIFIER` env. Trigger after each call-next: find WAITING tokens with exactly 2 ahead and `notified_at IS NULL` → set `notified_at` in a conditional `UPDATE … WHERE notified_at IS NULL RETURNING` (claims it once) → send → on failure retry 3× with backoff (in-process, QueueForge later).
+
+## Day boundary (D-10, D-11)
+
+- QueueDay created lazily on first token (or first staff open) for `clinicToday(tz)`.
+- Cleanup: on the first request touching a doctor on a new date, close any older OPEN/PAUSED queue days (WAITING → CANCELLED, CALLED → DONE, status → CLOSED). Plus an optional `node-cron` job at 23:59 clinic time in Phase 4.
+
+## Deploy (Phase 5)
+
+| Piece | Where | Notes |
+|---|---|---|
+| web | Vercel | `NEXT_PUBLIC_SOCKET_URL` = server URL; rewrites `/api/:path*` → server |
+| server | Render (web service) | websockets on, health check `/health` |
+| db | Neon | pooled + direct URLs |
+| redis | Upstash | Phase 4+ |
+| CI | GitHub Actions | lint, typecheck, test (Postgres service container) |

@@ -1,0 +1,21 @@
+@import 'tailwindcss';
+
+/* System fonts only: no web-font download on cheap phones (Phase 5 Lighthouse budget). */
+@theme {
+  --font-sans:
+    system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Noto Sans Telugu',
+    'Noto Sans Devanagari', sans-serif;
+}
+
+:root {
+  --background: #ffffff;
+  --foreground: #0f172a;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  /* Patient screens: body text at least 18px. */
+  font-size: 18px;
+}
