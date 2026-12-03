@@ -10,6 +10,8 @@ import type { RateLimitOptions } from './middleware/rateLimit';
 import { createAuthRouter } from './modules/auth/auth.routes';
 import { createDoctorsRouter } from './modules/doctors/doctors.routes';
 import { createPublicRouter } from './modules/public/public.routes';
+import { createQueuesRouter } from './modules/queues/queues.routes';
+import { createTokensRouter } from './modules/tokens/tokens.routes';
 
 export interface AppOptions {
   /** Tests that fire many requests from one IP pass `{ enabled: false }`. */
@@ -35,6 +37,8 @@ export function createApp({ rateLimits = {} }: AppOptions = {}) {
   app.use('/auth', createAuthRouter(rateLimits));
   app.use('/public', createPublicRouter(rateLimits));
   app.use('/doctors', createDoctorsRouter());
+  app.use('/queues', createQueuesRouter());
+  app.use('/tokens', createTokensRouter());
 
   app.use(notFoundHandler);
   app.use(errorHandler);

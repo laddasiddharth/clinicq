@@ -65,15 +65,17 @@ interface TokenView {                    // GET /public/tokens/:id
 
 | Method | Path | Roles | Body | Response | Phase |
 |---|---|---|---|---|---|
-| GET | `/doctors` | all | — | doctors of my clinic | 1 |
+| GET | `/doctors` | all | — | `{ doctors: StaffDoctor[] }` (`id, name, specialty, isActive, dailyTokenLimit, avgConsultMinutes`), my clinic only | 1 |
 | GET | `/doctors/:id/today` | all | — | `StaffQueueSnapshot` (creates today's queue if needed) | 1 |
-| POST | `/doctors/:id/tokens` | OWNER, RECEPTIONIST | **WalkInInput** `{ patientName, patientPhone?, isPriority? }` | 201 **WalkInResponse** `{ token, existing, overLimit }` (skips hours + daily limit; `overLimit` warns the panel). A `snapshot: StaffQueueSnapshot` field is added in 1.5. 409 `QUEUE_CLOSED` / `DOCTOR_UNAVAILABLE` / `PHONE_LIMIT` | 1 |
+| POST | `/doctors/:id/tokens` | OWNER, RECEPTIONIST | **WalkInInput** `{ patientName, patientPhone?, isPriority? }` | 201 **WalkInResponse** `{ token, existing, overLimit }` (skips hours + daily limit; `overLimit` warns the panel). + `snapshot: StaffQueueSnapshot`. 409 `QUEUE_CLOSED` / `DOCTOR_UNAVAILABLE` / `PHONE_LIMIT` | 1 |
 | POST | `/queues/:queueDayId/next` | OWNER, RECEPTIONIST, DOCTOR(own) | **QueueActionInput** `{ expectedVersion }` | 200 `StaffQueueSnapshot` / 409 `STALE_STATE` with `details.snapshot` | 1 |
 | POST | `/tokens/:id/skip` | same | `{ expectedVersion }` | same | 1 |
 | POST | `/tokens/:id/recall` | same | `{ expectedVersion }` | same | 1 |
 | POST | `/tokens/:id/done` | same | `{ expectedVersion }` | same | 1 |
 | POST | `/queues/:queueDayId/pause` / `/resume` / `/close` | OWNER, RECEPTIONIST | `{ expectedVersion }` | same | 1 |
-| POST | `/queues/:queueDayId/undo` | OWNER, RECEPTIONIST | `{ eventId, expectedVersion }` | same | 1 |
+| POST | `/queues/:queueDayId/undo` | OWNER, RECEPTIONIST | **UndoInput** `{ eventId, expectedVersion }` (`eventId` from `snapshot.undoable`) | same; 409 `UNDO_EXPIRED` | 1 |
+
+Queue action errors (all 409 unless noted): `STALE_STATE` (`details.snapshot` = fresh `StaffQueueSnapshot`), `QUEUE_PAUSED` (call next), `QUEUE_CLOSED`, `INVALID_STATE` (skip/done a token that isn't CALLED, recall one that isn't SKIPPED). 403 role / DOCTOR on a colleague's queue, 404 other clinic. Repeating an action that is already done returns 200 without a version check (D-16).
 
 ## Owner (Phase 4)
 

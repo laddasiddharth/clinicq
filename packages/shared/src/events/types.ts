@@ -62,6 +62,16 @@ export interface TokenView {
   message: string | null;
 }
 
+/** GET /doctors (staff). */
+export interface StaffDoctor {
+  id: string;
+  name: string;
+  specialty: string | null;
+  isActive: boolean;
+  dailyTokenLimit: number;
+  avgConsultMinutes: number;
+}
+
 export interface ApiErrorBody {
   error: { code: string; message: string; details?: unknown };
 }

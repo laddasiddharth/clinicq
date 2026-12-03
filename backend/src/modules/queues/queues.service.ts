@@ -1,4 +1,5 @@
 import type { TokenStatus } from '@clinicq/shared';
+import type { Prisma } from '@prisma/client';
 import { prisma, type Tx } from '../../db/prisma';
 import { sqlDate, sqlTimestamp } from '../../db/sql';
 import { clinicToday } from '../../lib/time';
@@ -64,22 +65,27 @@ export async function closeStaleDays(
     FOR UPDATE OF qd`;
 
   for (const { id: queueDayId } of stale) {
-    await closeDay(tx, queueDayId, now, { reason: 'day_end' });
+    await closeDay(tx, queueDayId, now, { meta: { reason: 'day_end' } });
   }
   return stale.length;
 }
 
+export interface CloseDayOptions {
+  /** Stored on every event; the staff Close action adds undo info here. */
+  meta: Prisma.InputJsonObject;
+  actorStaffId?: string | null;
+  /** Version the queue will have after this action; stored on events so Undo can find them. */
+  queueVersion?: number;
+  /** false when the caller bumps queue_days.version itself (staff actions). Default true. */
+  bumpVersion?: boolean;
+}
+
 /**
- * Close one queue day now. Also used by the staff "Close day" action (Phase 1.5).
- * Caller must hold the queue_days row lock or be in a transaction where that's acceptable.
+ * Close one queue day now: end-of-day cleanup and the staff "Close day" action.
+ * The caller must hold the queue_days row lock.
  */
-export async function closeDay(
-  tx: Tx,
-  queueDayId: string,
-  now: Date,
-  meta: { reason: 'day_end' | 'staff_closed' },
-  actorStaffId: string | null = null,
-) {
+export async function closeDay(tx: Tx, queueDayId: string, now: Date, opts: CloseDayOptions) {
+  const { meta, actorStaffId = null, queueVersion = null, bumpVersion = true } = opts;
   const moves: { from: TokenStatus; to: TokenStatus; ids: { id: string }[] }[] = [
     {
       from: 'WAITING',
@@ -105,11 +111,11 @@ export async function closeDay(
   ];
 
   const closed = await tx.$queryRaw<{ id: string }[]>`
-    UPDATE queue_days SET status = 'CLOSED', version = version + 1
+    UPDATE queue_days SET status = 'CLOSED'
     WHERE id = ${queueDayId} AND status <> 'CLOSED' RETURNING id`;
   const changedTokens = moves.some((m) => m.ids.length > 0);
-  if (closed.length === 0 && changedTokens) {
-    // Already CLOSED but had leftovers: still a change, so bump the version for clients.
+  if (bumpVersion && (closed.length > 0 || changedTokens)) {
+    // Any change (including leftovers on an already-CLOSED day) bumps the version for clients.
     await tx.$executeRaw`UPDATE queue_days SET version = version + 1 WHERE id = ${queueDayId}`;
   }
 
@@ -124,11 +130,12 @@ export async function closeDay(
           toStatus: m.to,
           meta,
           actorStaffId,
+          queueVersion,
           at: now,
         })),
       ),
       ...(closed.length > 0
-        ? [{ queueDayId, type: 'QUEUE_CLOSED' as const, meta, actorStaffId, at: now }]
+        ? [{ queueDayId, type: 'QUEUE_CLOSED' as const, meta, actorStaffId, queueVersion, at: now }]
         : []),
     ],
   });

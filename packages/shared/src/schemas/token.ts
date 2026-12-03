@@ -1,3 +1,4 @@
+import type { StaffQueueSnapshot } from '../events/types';
 import { z } from 'zod';
 import type { TokenStatus } from './enums';
 import { PhoneSchema } from './phone';
@@ -50,4 +51,6 @@ export interface IssueTokenResponse {
 export interface WalkInResponse extends IssueTokenResponse {
   /** true when this walk-in took the queue past the doctor's daily limit (allowed for staff). */
   overLimit: boolean;
+  /** The doctor's queue after the walk-in, so the panel can redraw without a second request. */
+  snapshot: StaffQueueSnapshot;
 }
