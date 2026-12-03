@@ -6,6 +6,7 @@ import { pinoHttp } from 'pino-http';
 import { env } from './config/env';
 import { logger } from './lib/logger';
 import { errorHandler, notFoundHandler } from './middleware/error';
+import { createAuthRouter } from './modules/auth/auth.routes';
 
 /** Builds the Express app without listening, so tests can use it with Supertest. */
 export function createApp() {
@@ -23,7 +24,7 @@ export function createApp() {
     res.json({ ok: true });
   });
 
-  // Phase 1+: mount module routers here, e.g. app.use('/auth', authRouter);
+  app.use('/auth', createAuthRouter());
 
   app.use(notFoundHandler);
   app.use(errorHandler);

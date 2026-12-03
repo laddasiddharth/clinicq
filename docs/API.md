@@ -39,11 +39,13 @@ interface TokenView {                    // GET /public/tokens/:id
 
 ## Auth
 
+`StaffProfile = { id, name, email, role, clinicId, clinicName, doctorId }` (`packages/shared/src/schemas/auth.ts`).
+
 | Method | Path | Body | Response |
 |---|---|---|---|
-| POST | `/auth/login` | **LoginInput** `{ email, password }` | 200 `{ staff: { id, name, role, clinicId, doctorId } }` + cookie |
+| POST | `/auth/login` | **LoginInput** `{ email, password }` | 200 **AuthResponse** `{ staff: StaffProfile }` + httpOnly cookie (12 h). 401 `UNAUTHORIZED` (same message for unknown email / wrong password / deactivated), 429 `RATE_LIMITED` after 10 tries per IP per 15 min |
 | POST | `/auth/logout` | — | 204 |
-| GET | `/auth/me` | — | 200 `{ staff }` / 401 |
+| GET | `/auth/me` | — | 200 `{ staff: StaffProfile }`; 401 if no/invalid cookie or the account was deactivated |
 
 ## Public (no auth)
 
