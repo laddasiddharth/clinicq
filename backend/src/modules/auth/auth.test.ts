@@ -70,7 +70,10 @@ describeDb('auth', () => {
 
     for (const res of [wrongPw, unknown]) {
       expect(res.status).toBe(401);
-      expect(res.body.error).toMatchObject({ code: 'UNAUTHORIZED', message: 'Wrong email or password' });
+      expect(res.body.error).toMatchObject({
+        code: 'UNAUTHORIZED',
+        message: 'Wrong email or password',
+      });
       expect(sessionCookie(res)).toBeUndefined();
     }
   });
@@ -93,7 +96,10 @@ describeDb('auth', () => {
   it('GET /auth/me works with the cookie and returns doctorId for doctors', async () => {
     const { doctor } = await setup();
     const agent = request.agent(app);
-    await agent.post('/auth/login').send({ email: 'doc@test.local', password: TEST_PASSWORD }).expect(200);
+    await agent
+      .post('/auth/login')
+      .send({ email: 'doc@test.local', password: TEST_PASSWORD })
+      .expect(200);
 
     const me = await agent.get('/auth/me');
     expect(me.status).toBe(200);

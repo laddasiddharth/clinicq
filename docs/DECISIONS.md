@@ -20,6 +20,7 @@ Default answers so implementation is never blocked. Change after talking to the 
 | D-12 | Rate limits: Phase 1–3 `express-rate-limit` memory store; Phase 4 Redis store. Token create: 10/IP/hour. OTP send: 3/phone/hour (DB count on `otp_requests`), 10/IP/hour. | PRD; DB count survives restarts. |
 | D-13 | API is reached via Next.js rewrite `/api/*` → server, so cookies are first-party. Socket connects directly to the server URL. | Avoids SameSite=None cross-site cookie pain. |
 | D-14 | Timestamps stored UTC; `QueueDay.date` is clinic-local date stored as `@db.Date`. | PRD note. |
+| D-15 | Scoping errors: a doctor/queue/token in another clinic (or missing) → `404 NOT_FOUND`. DOCTOR staff acting on a colleague's queue in the same clinic → `403 FORBIDDEN`. Helpers in `backend/src/middleware/scopeClinic.ts`. | 404 hides which ids exist in other clinics; inside one clinic there is nothing to hide, and 403 tells the doctor why. |
 
 ## Taking a token
 

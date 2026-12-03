@@ -37,7 +37,9 @@ async function as(role: StaffClaims['role']) {
 
 describe('requireAuth', () => {
   it('sets req.staff from a valid token', async () => {
-    const res = await request(app).get('/any').set('Cookie', await as('DOCTOR'));
+    const res = await request(app)
+      .get('/any')
+      .set('Cookie', await as('DOCTOR'));
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
       id: 'staff-DOCTOR',
@@ -62,7 +64,9 @@ describe('requireRole', () => {
     ['RECEPTIONIST', '/front-desk', 200],
     ['DOCTOR', '/front-desk', 403],
   ] as const)('%s → %s = %i', async (role, path, status) => {
-    const res = await request(app).get(path).set('Cookie', await as(role));
+    const res = await request(app)
+      .get(path)
+      .set('Cookie', await as(role));
     expect(res.status).toBe(status);
     if (status === 403) expect(res.body.error.code).toBe('FORBIDDEN');
   });

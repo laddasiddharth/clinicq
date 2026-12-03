@@ -5,6 +5,7 @@ import { unauthorized } from '../../lib/errors';
 import { signStaffToken } from '../../lib/jwt';
 import { requireAuth, sessionCookieOptions } from '../../middleware/auth';
 import { createRateLimiter } from '../../middleware/rateLimit';
+import { staffOf } from '../../middleware/scopeClinic';
 import { getProfile, login } from './auth.service';
 
 export function createAuthRouter() {
@@ -37,7 +38,7 @@ export function createAuthRouter() {
   });
 
   router.get('/me', requireAuth, async (req, res) => {
-    const staff = await getProfile(req.staff!.id);
+    const staff = await getProfile(staffOf(req).id);
     if (!staff) throw unauthorized();
     const body: AuthResponse = { staff };
     res.json(body);

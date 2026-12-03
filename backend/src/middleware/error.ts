@@ -4,7 +4,9 @@ import { AppError } from '../lib/errors';
 import { logger } from '../lib/logger';
 
 export const notFoundHandler: RequestHandler = (req, res) => {
-  res.status(404).json({ error: { code: 'NOT_FOUND', message: `No route ${req.method} ${req.path}` } });
+  res
+    .status(404)
+    .json({ error: { code: 'NOT_FOUND', message: `No route ${req.method} ${req.path}` } });
 };
 
 export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {

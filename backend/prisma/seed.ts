@@ -53,14 +53,24 @@ async function main() {
       avgConsultMinutes: 10,
       dailyTokenLimit: 40,
       hours: {
-        create: [1, 2, 3, 4, 5].map((weekday) => ({ weekday, startTime: '10:00', endTime: '14:00' })),
+        create: [1, 2, 3, 4, 5].map((weekday) => ({
+          weekday,
+          startTime: '10:00',
+          endTime: '14:00',
+        })),
       },
     },
   });
 
   const [, reception] = await Promise.all([
     prisma.staff.create({
-      data: { clinicId: clinic.id, name: 'Owner', email: 'owner@demo.test', passwordHash, role: 'OWNER' },
+      data: {
+        clinicId: clinic.id,
+        name: 'Owner',
+        email: 'owner@demo.test',
+        passwordHash,
+        role: 'OWNER',
+      },
     }),
     prisma.staff.create({
       data: {
@@ -87,14 +97,36 @@ async function main() {
   const now = Date.now();
   const base = now - 120 * MIN; // tokens issued from 2 hours ago
   const day = await prisma.queueDay.create({
-    data: { doctorId: rao.id, date: clinicToday(TZ), currentTokenNo: 10, lastTokenNo: 20, version: 20 },
+    data: {
+      doctorId: rao.id,
+      date: clinicToday(TZ),
+      currentTokenNo: 10,
+      lastTokenNo: 20,
+      version: 20,
+    },
   });
 
   const names = [
-    'Ravi Kumar', 'Sita Devi', 'Mohammed Arif', 'Lakshmi P', 'Suresh Babu',
-    'Anjali Sharma', 'Venkat Rao', 'Priya Reddy', 'Kiran Goud', 'Fatima Begum',
-    'Rajesh N', 'Swathi K', 'Naveen Kumar', 'Padma S', 'Arjun Varma',
-    'Meena T', 'Srinivas M', 'Divya L', 'Imran Khan', 'Kavitha R',
+    'Ravi Kumar',
+    'Sita Devi',
+    'Mohammed Arif',
+    'Lakshmi P',
+    'Suresh Babu',
+    'Anjali Sharma',
+    'Venkat Rao',
+    'Priya Reddy',
+    'Kiran Goud',
+    'Fatima Begum',
+    'Rajesh N',
+    'Swathi K',
+    'Naveen Kumar',
+    'Padma S',
+    'Arjun Varma',
+    'Meena T',
+    'Srinivas M',
+    'Divya L',
+    'Imran Khan',
+    'Kavitha R',
   ];
   const consultMinutes = [7, 9, 6, 11, 8, 7, 10, 8];
 
@@ -139,9 +171,12 @@ async function main() {
       },
     });
 
-    const events: { type: 'CREATED' | 'CALLED' | 'DONE' | 'SKIPPED'; at: Date; from?: TokenStatus; to: TokenStatus }[] = [
-      { type: 'CREATED', at: createdAt, to: 'WAITING' },
-    ];
+    const events: {
+      type: 'CREATED' | 'CALLED' | 'DONE' | 'SKIPPED';
+      at: Date;
+      from?: TokenStatus;
+      to: TokenStatus;
+    }[] = [{ type: 'CREATED', at: createdAt, to: 'WAITING' }];
     if (calledAt) events.push({ type: 'CALLED', at: calledAt, from: 'WAITING', to: 'CALLED' });
     if (doneAt) events.push({ type: 'DONE', at: doneAt, from: 'CALLED', to: 'DONE' });
     if (skippedAt) events.push({ type: 'SKIPPED', at: skippedAt, from: 'CALLED', to: 'SKIPPED' });
