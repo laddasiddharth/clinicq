@@ -79,15 +79,17 @@ describeDb('clinic scoping', () => {
     const w = await twoClinics();
     const owner = staff(w.clinicA.id, 'OWNER');
 
-    for (const p of [
-      assertDoctorInClinic(owner, w.doctorB.id),
-      assertQueueDayInClinic(owner, w.b.day.id),
-      assertTokenInClinic(owner, w.b.token.id),
-      assertDoctorInClinic(owner, '00000000-0000-0000-0000-000000000000'),
-      assertQueueDayInClinic(owner, 'not-a-real-id'),
-      assertTokenInClinic(owner, 'not-a-real-id'),
+    // Thunks, not promises: each lookup starts only when it is awaited, so a rejection is
+    // never left unhandled while an earlier one is still being checked.
+    for (const lookup of [
+      () => assertDoctorInClinic(owner, w.doctorB.id),
+      () => assertQueueDayInClinic(owner, w.b.day.id),
+      () => assertTokenInClinic(owner, w.b.token.id),
+      () => assertDoctorInClinic(owner, '00000000-0000-0000-0000-000000000000'),
+      () => assertQueueDayInClinic(owner, 'not-a-real-id'),
+      () => assertTokenInClinic(owner, 'not-a-real-id'),
     ]) {
-      expect(await errorCode(p)).toBe('404 NOT_FOUND');
+      expect(await errorCode(lookup())).toBe('404 NOT_FOUND');
     }
   });
 
