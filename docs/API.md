@@ -51,9 +51,9 @@ interface TokenView {                    // GET /public/tokens/:id
 
 | Method | Path | Body / query | Response | Phase |
 |---|---|---|---|---|
-| GET | `/public/clinics/:slug` | — | `{ clinic: {name, address, slug}, doctors: [{id, name, specialty, isOpenNow, nextOpenAt, waitingCount}] }` | 1 |
+| GET | `/public/clinics/:slug` | — | **PublicClinicResponse** `{ clinic: {name, address, slug}, doctors: [{id, name, specialty, isOpenNow, closedReason, nextOpenAt, waitingCount}] }`. Inactive doctors and doctors whose queue was closed today are left out. `isOpenNow` = taking tokens (60 min before a session until it ends); `closedReason` TOO_EARLY / CLOSED / NO_HOURS; `nextOpenAt` = next session start (ISO). 404 unknown slug | 1 |
 | POST | `/public/doctors/:doctorId/tokens` | **CreateTokenInput** `{ patientName, patientPhone, otpTicket? }` | 201 **IssueTokenResponse** `{ token: { id, tokenNo, isPriority, status, queueDayId }, existing: false }`; 200 with `existing: true` for a duplicate (D-03). The page then loads `GET /public/tokens/:id`. Errors (409): `OUTSIDE_HOURS` (`details.reason` TOO_EARLY / CLOSED / NO_HOURS + times), `QUEUE_FULL`, `QUEUE_CLOSED`, `PHONE_LIMIT`, `DOCTOR_UNAVAILABLE`; 404 unknown doctor; 429 after 10 per IP per hour | 1 (otpTicket required from 3) |
-| GET | `/public/tokens/:id` | — | `TokenView` | 1 |
+| GET | `/public/tokens/:id` | — | `TokenView`. `estimate` only while WAITING today; `peopleAhead` counts the CALLED patient + WAITING tokens called first; `message` per D-18. 404 unknown or malformed id | 1 |
 | DELETE | `/public/tokens/:id` | — | 200 `TokenView` (status CANCELLED). Only WAITING/SKIPPED can cancel. | 2 |
 | GET | `/public/queues/:queueDayId` | — | `PublicQueueSnapshot` | 2 |
 | GET | `/public/clinics/:slug/display` | — | `PublicQueueSnapshot[]` (all doctors today) | 2 |

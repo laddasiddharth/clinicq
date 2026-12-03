@@ -72,6 +72,26 @@ export interface StaffDoctor {
   avgConsultMinutes: number;
 }
 
+/** GET /public/clinics/:slug — the page a patient lands on after scanning the QR. */
+export interface PublicDoctor {
+  id: string;
+  name: string;
+  specialty: string | null;
+  /** Taking tokens right now (from 60 min before a session until it ends). */
+  isOpenNow: boolean;
+  /** When not open: why. TOO_EARLY = later today, CLOSED = done for today, NO_HOURS = no online tokens. */
+  closedReason: 'TOO_EARLY' | 'CLOSED' | 'NO_HOURS' | null;
+  /** ISO start of the next session when not open (null when open or NO_HOURS). */
+  nextOpenAt: string | null;
+  /** WAITING tokens in today's queue. */
+  waitingCount: number;
+}
+
+export interface PublicClinicResponse {
+  clinic: { name: string; address: string | null; slug: string };
+  doctors: PublicDoctor[];
+}
+
 export interface ApiErrorBody {
   error: { code: string; message: string; details?: unknown };
 }

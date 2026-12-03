@@ -1,8 +1,18 @@
-import { CreateTokenInput, type IssueTokenResponse } from '@clinicq/shared';
+import {
+  CreateTokenInput,
+  type IssueTokenResponse,
+  type PublicClinicResponse,
+  type TokenView,
+} from '@clinicq/shared';
 import { Router } from 'express';
+import { z } from 'zod';
+import { notFound } from '../../lib/errors';
 import { createRateLimiter, type RateLimitOptions } from '../../middleware/rateLimit';
 import { routeParam } from '../../lib/params';
 import { issueToken } from '../tokens/tokens.service';
+import { getPublicClinic, getTokenView } from './public.service';
+
+const TokenId = z.uuid();
 
 /** Routes patients use without logging in. Mounted at /public. */
 export function createPublicRouter(rateLimits: RateLimitOptions = {}) {
@@ -28,6 +38,20 @@ export function createPublicRouter(rateLimits: RateLimitOptions = {}) {
     });
     const body: IssueTokenResponse = { token: result.token, existing: result.existing };
     res.status(result.existing ? 200 : 201).json(body);
+  });
+
+  // Clinic page after scanning the QR: doctors, open now?, how many waiting. Counts only.
+  router.get('/clinics/:slug', async (req, res) => {
+    const body: PublicClinicResponse = await getPublicClinic(routeParam(req, 'slug'));
+    res.json(body);
+  });
+
+  // A patient's own token. The unguessable UUID is the only credential (D-09).
+  router.get('/tokens/:id', async (req, res) => {
+    const id = TokenId.safeParse(routeParam(req, 'id'));
+    if (!id.success) throw notFound('Token');
+    const body: TokenView = await getTokenView(id.data);
+    res.json(body);
   });
 
   return router;
