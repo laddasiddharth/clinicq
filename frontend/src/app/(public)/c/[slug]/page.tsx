@@ -1,18 +1,41 @@
+import type { PublicClinicResponse } from '@clinicq/shared';
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
-import { Placeholder } from '@/components/Placeholder';
+import { Alert, PatientShell } from '@/components/ui';
+import { api, ApiError } from '@/lib/api';
+import { TakeTokenForm } from './TakeTokenForm';
 
-// Params are runtime data under Cache Components, so read them inside <Suspense>.
-async function ClinicSlug({ params }: { params: PageProps<'/c/[slug]'>['params'] }) {
+export const metadata: Metadata = { title: 'Take a token' };
+
+// Params and live clinic data are request-time, so they're read inside <Suspense>.
+async function ClinicContent({ params }: { params: PageProps<'/c/[slug]'>['params'] }) {
   const { slug } = await params;
-  return <p>Clinic: {slug}</p>;
+  let data: PublicClinicResponse;
+  try {
+    data = await api<PublicClinicResponse>(`/public/clinics/${encodeURIComponent(slug)}`);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) notFound();
+    return <Alert>Could not load the clinic. Please try again in a moment.</Alert>;
+  }
+
+  return (
+    <>
+      <header>
+        <h1 className="text-3xl font-bold">{data.clinic.name}</h1>
+        {data.clinic.address && <p className="mt-1 text-slate-600">{data.clinic.address}</p>}
+      </header>
+      <TakeTokenForm doctors={data.doctors} />
+    </>
+  );
 }
 
 export default function TakeTokenPage({ params }: PageProps<'/c/[slug]'>) {
   return (
-    <Placeholder title="Take a token" phase={1}>
-      <Suspense fallback={<p>Loading…</p>}>
-        <ClinicSlug params={params} />
+    <PatientShell>
+      <Suspense fallback={<p className="text-slate-500">Loading clinic…</p>}>
+        <ClinicContent params={params} />
       </Suspense>
-    </Placeholder>
+    </PatientShell>
   );
 }

@@ -1,17 +1,31 @@
+import type { TokenView } from '@clinicq/shared';
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
-import { Placeholder } from '@/components/Placeholder';
+import { Alert, PatientShell } from '@/components/ui';
+import { api, ApiError } from '@/lib/api';
+import { TokenStatus } from './TokenStatus';
 
-async function TokenId({ params }: { params: PageProps<'/t/[tokenId]'>['params'] }) {
+export const metadata: Metadata = { title: 'My token' };
+
+async function TokenContent({ params }: { params: PageProps<'/t/[tokenId]'>['params'] }) {
   const { tokenId } = await params;
-  return <p>Token: {tokenId}</p>;
+  let token: TokenView;
+  try {
+    token = await api<TokenView>(`/public/tokens/${encodeURIComponent(tokenId)}`);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) notFound();
+    return <Alert>Could not load your token. Please refresh the page.</Alert>;
+  }
+  return <TokenStatus initial={token} />;
 }
 
-export default function MyTokenPage({ params }: PageProps<'/t/[tokenId]'>) {
+export default function TokenPage({ params }: PageProps<'/t/[tokenId]'>) {
   return (
-    <Placeholder title="My token" phase={2}>
-      <Suspense fallback={<p>Loading…</p>}>
-        <TokenId params={params} />
+    <PatientShell>
+      <Suspense fallback={<p className="text-slate-500">Loading your token…</p>}>
+        <TokenContent params={params} />
       </Suspense>
-    </Placeholder>
+    </PatientShell>
   );
 }

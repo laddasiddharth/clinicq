@@ -1,5 +1,9 @@
-import { Placeholder } from '@/components/Placeholder';
+import type { Metadata } from 'next';
+import { Panel } from './Panel';
 
+export const metadata: Metadata = { title: 'Reception panel' };
+
+/** Staff data is loaded in the browser through /api (first-party cookie, D-13). */
 export default function PanelPage() {
-  return <Placeholder title="Receptionist panel" phase={1} />;
+  return <Panel />;
 }
