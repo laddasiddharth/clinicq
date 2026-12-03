@@ -9,33 +9,15 @@ import {
 import type { Token } from '@prisma/client';
 import type { prisma, Tx } from '../../db/prisma';
 import { notFound } from '../../lib/errors';
+import { rollingAverage } from '../../lib/estimate';
+import { recentDurations } from './queues.estimate';
 import { readActionMeta } from './queues.meta';
+import { compareCallOrder } from './queues.order';
 
 type Db = Tx | typeof prisma;
 
 /** How long a staff action can be undone (D-04). */
 export const UNDO_WINDOW_MS = 30_000;
-
-type CallOrderFields = Pick<Token, 'isPriority' | 'recalledAt' | 'tokenNo'>;
-
-/**
- * Call order (D-02, D-08): priority first, then recalled tokens (earliest recall first),
- * then token number. Same order as `CALL_ORDER` below, which the database uses.
- */
-export function compareCallOrder(a: CallOrderFields, b: CallOrderFields) {
-  if (a.isPriority !== b.isPriority) return a.isPriority ? -1 : 1;
-  const ra = a.recalledAt?.getTime() ?? Infinity;
-  const rb = b.recalledAt?.getTime() ?? Infinity;
-  if (ra !== rb) return ra - rb;
-  return a.tokenNo - b.tokenNo;
-}
-
-/** Prisma `orderBy` for "who is called next". Keep in step with `compareCallOrder`. */
-export const CALL_ORDER = [
-  { isPriority: 'desc' as const },
-  { recalledAt: { sort: 'asc' as const, nulls: 'last' as const } },
-  { tokenNo: 'asc' as const },
-];
 
 /** Staff list order: the called token, the waiting line in call order, then the rest. */
 const STATUS_RANK: Record<TokenStatus, number> = {
@@ -81,8 +63,10 @@ export async function buildSnapshots(
     current: called ? ref(called) : null,
     next: waiting.slice(0, 3).map(ref),
     waitingCount: waiting.length,
-    // Replaced by the rolling average in 1.6.
-    avgConsultMinutes: queue.doctor.avgConsultMinutes,
+    // Rolling average of today's consultations (lib/estimate.ts), doctor default until 3 are done.
+    avgConsultMinutes: Math.round(
+      rollingAverage(recentDurations(queue.tokens), queue.doctor.avgConsultMinutes),
+    ),
   };
 
   const staff: StaffQueueSnapshot = {

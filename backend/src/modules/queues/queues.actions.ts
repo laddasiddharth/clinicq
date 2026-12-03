@@ -17,7 +17,8 @@ import { prisma, type Tx } from '../../db/prisma';
 import { AppError, notFound } from '../../lib/errors';
 import { type ActionMeta, readActionMeta } from './queues.meta';
 import { closeDay } from './queues.service';
-import { buildSnapshots, CALL_ORDER, UNDO_WINDOW_MS } from './queues.snapshot';
+import { CALL_ORDER } from './queues.order';
+import { buildSnapshots, UNDO_WINDOW_MS } from './queues.snapshot';
 
 export interface LockedQueue {
   id: string;

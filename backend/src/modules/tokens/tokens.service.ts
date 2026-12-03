@@ -8,8 +8,10 @@ import {
 import { formatInTimeZone } from 'date-fns-tz';
 import { prisma, type Tx } from '../../db/prisma';
 import { AppError, notFound } from '../../lib/errors';
+import { estimateMidpoint, estimateWait, rollingAverage } from '../../lib/estimate';
 import { type HoursCheck, isAcceptingTokens } from '../../lib/hours';
 import { clinicToday } from '../../lib/time';
+import { countAhead, getRecentDurations, sessionOffsetMin } from '../queues/queues.estimate';
 import { getOrCreateToday } from '../queues/queues.service';
 
 export interface IssueTokenInput {
@@ -73,8 +75,9 @@ async function issueTokenTx(tx: Tx, input: IssueTokenInput, now: Date): Promise<
   }
 
   const today = await getOrCreateToday(tx, { doctorId: doctor.id, timezone: tz }, now);
-  const [queue] = await tx.$queryRaw<{ status: string; last_token_no: number }[]>`
-    SELECT status, last_token_no FROM queue_days WHERE id = ${today.id} FOR UPDATE`;
+  const [queue] = await tx.$queryRaw<
+    { status: string; last_token_no: number; current_token_no: number }[]
+  >`SELECT status, last_token_no, current_token_no FROM queue_days WHERE id = ${today.id} FOR UPDATE`;
   if (!queue) throw notFound('Queue');
 
   if (queue.status === 'CLOSED') {
@@ -118,6 +121,22 @@ async function issueTokenTx(tx: Tx, input: IssueTokenInput, now: Date): Promise<
     UPDATE queue_days SET last_token_no = last_token_no + 1, version = version + 1
     WHERE id = ${today.id} RETURNING last_token_no`;
   const tokenNo = next!.last_token_no;
+  const isPriority = input.isPriority ?? false;
+
+  // Wait estimate at creation, kept for the accuracy metric (reports: estimateErrorMin).
+  const line = await tx.token.findMany({
+    where: { queueDayId: today.id, status: { in: ['WAITING', 'CALLED'] } },
+    select: { id: true, status: true, isPriority: true, recalledAt: true, tokenNo: true },
+  });
+  const estimate = estimateWait({
+    peopleAhead: countAhead(line, { isPriority, recalledAt: null, tokenNo }),
+    avgConsultMinutes: rollingAverage(
+      await getRecentDurations(tx, today.id),
+      doctor.avgConsultMinutes,
+    ),
+    paused: queue.status === 'PAUSED',
+    sessionStartsInMin: sessionOffsetMin(doctor.hours, tz, now, queue.current_token_no > 0),
+  });
 
   const token = await tx.token.create({
     data: {
@@ -127,7 +146,8 @@ async function issueTokenTx(tx: Tx, input: IssueTokenInput, now: Date): Promise<
       patientPhone: input.patientPhone,
       phoneVerified: input.phoneVerified ?? false,
       source: input.source,
-      isPriority: input.isPriority ?? false,
+      isPriority,
+      estimatedWaitMin: estimateMidpoint(estimate),
       createdAt: now,
     },
     select: issuedSelect,
@@ -139,7 +159,7 @@ async function issueTokenTx(tx: Tx, input: IssueTokenInput, now: Date): Promise<
       queueDayId: today.id,
       type: 'CREATED',
       toStatus: 'WAITING',
-      meta: { source: input.source, isPriority: input.isPriority ?? false },
+      meta: { source: input.source, isPriority },
       actorStaffId: input.byStaff?.staffId ?? null,
       at: now,
     },

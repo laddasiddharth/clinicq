@@ -58,7 +58,8 @@ Default answers so implementation is never blocked. Change after talking to the 
 |---|---|
 | < 3 consultations done today | Use `doctor.avgConsultMinutes`. |
 | Outlier consultation | Exclude durations > 3× median. |
-| Doctor not started (no one called yet, before session start) | wait = minutes until session start + ahead × avg. |
+| Rolling average | Up to the 10 latest DONE tokens today (`doneAt − startedAt`), never below 1 min. Shown as `avgConsultMinutes` (rounded) in every snapshot. |
+| Doctor not started (no one called yet today, i.e. `currentTokenNo = 0`, before session start) | wait = minutes until session start + ahead × avg. |
 | Display | Range, rounded to 5 min: "15–20 min". 0 ahead and CALLED → "It's your turn". 0 ahead → "You're next". |
 | Notification fails | 3 retries (1 s, 5 s, 30 s). Log `NOTIFY_FAILED`. Patient page is the main signal. |
 | Joined with ≤ 2 ahead | Mark `notifiedAt` at creation (no message). |
