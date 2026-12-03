@@ -6,10 +6,18 @@ import { pinoHttp } from 'pino-http';
 import { env } from './config/env';
 import { logger } from './lib/logger';
 import { errorHandler, notFoundHandler } from './middleware/error';
+import type { RateLimitOptions } from './middleware/rateLimit';
 import { createAuthRouter } from './modules/auth/auth.routes';
+import { createDoctorsRouter } from './modules/doctors/doctors.routes';
+import { createPublicRouter } from './modules/public/public.routes';
+
+export interface AppOptions {
+  /** Tests that fire many requests from one IP pass `{ enabled: false }`. */
+  rateLimits?: RateLimitOptions;
+}
 
 /** Builds the Express app without listening, so tests can use it with Supertest. */
-export function createApp() {
+export function createApp({ rateLimits = {} }: AppOptions = {}) {
   const app = express();
 
   app.set('trust proxy', 1); // behind Render / Vercel rewrites: real client IP for rate limits
@@ -24,7 +32,9 @@ export function createApp() {
     res.json({ ok: true });
   });
 
-  app.use('/auth', createAuthRouter());
+  app.use('/auth', createAuthRouter(rateLimits));
+  app.use('/public', createPublicRouter(rateLimits));
+  app.use('/doctors', createDoctorsRouter());
 
   app.use(notFoundHandler);
   app.use(errorHandler);

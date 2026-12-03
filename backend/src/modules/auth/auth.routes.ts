@@ -4,18 +4,21 @@ import { env } from '../../config/env';
 import { unauthorized } from '../../lib/errors';
 import { signStaffToken } from '../../lib/jwt';
 import { requireAuth, sessionCookieOptions } from '../../middleware/auth';
-import { createRateLimiter } from '../../middleware/rateLimit';
+import { createRateLimiter, type RateLimitOptions } from '../../middleware/rateLimit';
 import { staffOf } from '../../middleware/scopeClinic';
 import { getProfile, login } from './auth.service';
 
-export function createAuthRouter() {
+export function createAuthRouter(rateLimits: RateLimitOptions = {}) {
   const router = Router();
 
-  const loginLimiter = createRateLimiter({
-    windowMs: 15 * 60 * 1000,
-    limit: 10,
-    message: 'Too many login attempts. Please wait 15 minutes and try again.',
-  });
+  const loginLimiter = createRateLimiter(
+    {
+      windowMs: 15 * 60 * 1000,
+      limit: 10,
+      message: 'Too many login attempts. Please wait 15 minutes and try again.',
+    },
+    rateLimits,
+  );
 
   router.post('/login', loginLimiter, async (req, res) => {
     const { email, password } = LoginInput.parse(req.body);

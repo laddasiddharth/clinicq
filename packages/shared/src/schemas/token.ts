@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { TokenStatus } from './enums';
 import { PhoneSchema } from './phone';
 
 export const PatientName = z
@@ -26,3 +27,27 @@ export type WalkInInput = z.infer<typeof WalkInInput>;
 
 /** Normalized name used for duplicate detection (D-03). */
 export const normalizeName = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/** Max active tokens one phone number may hold per clinic per day (D-03). */
+export const MAX_ACTIVE_TOKENS_PER_PHONE = 3;
+
+export interface IssuedToken {
+  id: string;
+  tokenNo: number;
+  isPriority: boolean;
+  status: TokenStatus;
+  queueDayId: string;
+}
+
+/** POST /public/doctors/:doctorId/tokens. The patient page then loads /public/tokens/:id. */
+export interface IssueTokenResponse {
+  token: IssuedToken;
+  /** true when an identical active token already existed and was returned instead (D-03). */
+  existing: boolean;
+}
+
+/** POST /doctors/:id/tokens (staff walk-in). */
+export interface WalkInResponse extends IssueTokenResponse {
+  /** true when this walk-in took the queue past the doctor's daily limit (allowed for staff). */
+  overLimit: boolean;
+}

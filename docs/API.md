@@ -52,7 +52,7 @@ interface TokenView {                    // GET /public/tokens/:id
 | Method | Path | Body / query | Response | Phase |
 |---|---|---|---|---|
 | GET | `/public/clinics/:slug` | — | `{ clinic: {name, address, slug}, doctors: [{id, name, specialty, isOpenNow, nextOpenAt, waitingCount}] }` | 1 |
-| POST | `/public/doctors/:doctorId/tokens` | **CreateTokenInput** `{ patientName, patientPhone, otpTicket? }` | 201 `{ token: TokenView }` or 200 `{ token, existing: true }` | 1 (otpTicket required from 3) |
+| POST | `/public/doctors/:doctorId/tokens` | **CreateTokenInput** `{ patientName, patientPhone, otpTicket? }` | 201 **IssueTokenResponse** `{ token: { id, tokenNo, isPriority, status, queueDayId }, existing: false }`; 200 with `existing: true` for a duplicate (D-03). The page then loads `GET /public/tokens/:id`. Errors (409): `OUTSIDE_HOURS` (`details.reason` TOO_EARLY / CLOSED / NO_HOURS + times), `QUEUE_FULL`, `QUEUE_CLOSED`, `PHONE_LIMIT`, `DOCTOR_UNAVAILABLE`; 404 unknown doctor; 429 after 10 per IP per hour | 1 (otpTicket required from 3) |
 | GET | `/public/tokens/:id` | — | `TokenView` | 1 |
 | DELETE | `/public/tokens/:id` | — | 200 `TokenView` (status CANCELLED). Only WAITING/SKIPPED can cancel. | 2 |
 | GET | `/public/queues/:queueDayId` | — | `PublicQueueSnapshot` | 2 |
@@ -67,7 +67,7 @@ interface TokenView {                    // GET /public/tokens/:id
 |---|---|---|---|---|---|
 | GET | `/doctors` | all | — | doctors of my clinic | 1 |
 | GET | `/doctors/:id/today` | all | — | `StaffQueueSnapshot` (creates today's queue if needed) | 1 |
-| POST | `/doctors/:id/tokens` | OWNER, RECEPTIONIST | **WalkInInput** `{ patientName, patientPhone?, isPriority? }` | 201 `StaffQueueSnapshot` | 1 |
+| POST | `/doctors/:id/tokens` | OWNER, RECEPTIONIST | **WalkInInput** `{ patientName, patientPhone?, isPriority? }` | 201 **WalkInResponse** `{ token, existing, overLimit }` (skips hours + daily limit; `overLimit` warns the panel). A `snapshot: StaffQueueSnapshot` field is added in 1.5. 409 `QUEUE_CLOSED` / `DOCTOR_UNAVAILABLE` / `PHONE_LIMIT` | 1 |
 | POST | `/queues/:queueDayId/next` | OWNER, RECEPTIONIST, DOCTOR(own) | **QueueActionInput** `{ expectedVersion }` | 200 `StaffQueueSnapshot` / 409 `STALE_STATE` with `details.snapshot` | 1 |
 | POST | `/tokens/:id/skip` | same | `{ expectedVersion }` | same | 1 |
 | POST | `/tokens/:id/recall` | same | `{ expectedVersion }` | same | 1 |

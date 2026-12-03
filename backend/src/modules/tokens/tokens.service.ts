@@ -1,0 +1,198 @@
+import {
+  ACTIVE_TOKEN_STATUSES,
+  type IssuedToken,
+  MAX_ACTIVE_TOKENS_PER_PHONE,
+  normalizeName,
+  type TokenSource,
+} from '@clinicq/shared';
+import { formatInTimeZone } from 'date-fns-tz';
+import { prisma, type Tx } from '../../db/prisma';
+import { AppError, notFound } from '../../lib/errors';
+import { type HoursCheck, isAcceptingTokens } from '../../lib/hours';
+import { clinicToday } from '../../lib/time';
+import { getOrCreateToday } from '../queues/queues.service';
+
+export interface IssueTokenInput {
+  doctorId: string;
+  patientName: string;
+  /** E.164 (+91…), or '' for a walk-in without a phone. */
+  patientPhone: string;
+  source: TokenSource;
+  isPriority?: boolean;
+  /** Staff walk-ins: skip the opening-hours check and the daily limit (DECISIONS). */
+  byStaff?: { staffId: string };
+  phoneVerified?: boolean;
+}
+
+export interface IssueTokenResult {
+  token: IssuedToken;
+  existing: boolean;
+  overLimit: boolean;
+}
+
+/**
+ * Issue a token for today's queue of a doctor.
+ *
+ * Order matters for correctness:
+ *  1. Lock today's queue_days row (FOR UPDATE). Every issue for this doctor now runs one
+ *     at a time, so the duplicate check below can't be raced by an identical request.
+ *  2. Duplicate → return the existing token (D-03). No number is used up.
+ *  3. Phone limit, daily limit, queue status.
+ *  4. last_token_no + 1 → insert. The unique (queue_day_id, token_no) index is the safety net.
+ */
+export async function issueToken(
+  input: IssueTokenInput,
+  now: Date = new Date(),
+): Promise<IssueTokenResult> {
+  return prisma.$transaction((tx) => issueTokenTx(tx, input, now), {
+    // 50 patients scanning at once queue up on the row lock; give them time.
+    maxWait: 10_000,
+    timeout: 15_000,
+  });
+}
+
+async function issueTokenTx(tx: Tx, input: IssueTokenInput, now: Date): Promise<IssueTokenResult> {
+  const isStaff = Boolean(input.byStaff);
+  const doctor = await tx.doctor.findUnique({
+    where: { id: input.doctorId },
+    include: { clinic: { select: { timezone: true } }, hours: true },
+  });
+  if (!doctor) throw notFound('Doctor');
+  if (!doctor.isActive) {
+    throw new AppError(
+      'DOCTOR_UNAVAILABLE',
+      409,
+      `${doctor.name} is not available today. Please contact the clinic.`,
+    );
+  }
+  const tz = doctor.clinic.timezone;
+
+  if (!isStaff) {
+    const hours = isAcceptingTokens(doctor.hours, tz, now);
+    if (!hours.ok) throw outsideHours(doctor.name, hours, tz);
+  }
+
+  const today = await getOrCreateToday(tx, { doctorId: doctor.id, timezone: tz }, now);
+  const [queue] = await tx.$queryRaw<{ status: string; last_token_no: number }[]>`
+    SELECT status, last_token_no FROM queue_days WHERE id = ${today.id} FOR UPDATE`;
+  if (!queue) throw notFound('Queue');
+
+  if (queue.status === 'CLOSED') {
+    throw new AppError(
+      'QUEUE_CLOSED',
+      409,
+      `${doctor.name}'s queue is closed for today. Please contact the clinic.`,
+    );
+  }
+
+  if (input.patientPhone) {
+    const existing = await findDuplicate(tx, today.id, input.patientPhone, input.patientName);
+    if (existing) return { token: existing, existing: true, overLimit: false };
+
+    const activeForPhone = await tx.token.count({
+      where: {
+        patientPhone: input.patientPhone,
+        status: { in: [...ACTIVE_TOKEN_STATUSES] },
+        queueDay: { date: clinicToday(tz, now), doctor: { clinicId: doctor.clinicId } },
+      },
+    });
+    if (activeForPhone >= MAX_ACTIVE_TOKENS_PER_PHONE) {
+      throw new AppError(
+        'PHONE_LIMIT',
+        409,
+        `This phone number already has ${MAX_ACTIVE_TOKENS_PER_PHONE} tokens today. ` +
+          'Please ask at the reception desk.',
+      );
+    }
+  }
+
+  if (!isStaff && queue.last_token_no >= doctor.dailyTokenLimit) {
+    throw new AppError(
+      'QUEUE_FULL',
+      409,
+      "Today's tokens are full. Please visit tomorrow or call the clinic.",
+    );
+  }
+
+  const [next] = await tx.$queryRaw<{ last_token_no: number }[]>`
+    UPDATE queue_days SET last_token_no = last_token_no + 1, version = version + 1
+    WHERE id = ${today.id} RETURNING last_token_no`;
+  const tokenNo = next!.last_token_no;
+
+  const token = await tx.token.create({
+    data: {
+      queueDayId: today.id,
+      tokenNo,
+      patientName: input.patientName,
+      patientPhone: input.patientPhone,
+      phoneVerified: input.phoneVerified ?? false,
+      source: input.source,
+      isPriority: input.isPriority ?? false,
+      createdAt: now,
+    },
+    select: issuedSelect,
+  });
+
+  await tx.event.create({
+    data: {
+      tokenId: token.id,
+      queueDayId: today.id,
+      type: 'CREATED',
+      toStatus: 'WAITING',
+      meta: { source: input.source, isPriority: input.isPriority ?? false },
+      actorStaffId: input.byStaff?.staffId ?? null,
+      at: now,
+    },
+  });
+
+  return { token, existing: false, overLimit: tokenNo > doctor.dailyTokenLimit };
+}
+
+const issuedSelect = {
+  id: true,
+  tokenNo: true,
+  isPriority: true,
+  status: true,
+  queueDayId: true,
+} as const;
+
+async function findDuplicate(tx: Tx, queueDayId: string, phone: string, name: string) {
+  const candidates = await tx.token.findMany({
+    where: { queueDayId, patientPhone: phone, status: { in: [...ACTIVE_TOKEN_STATUSES] } },
+    select: { ...issuedSelect, patientName: true },
+    orderBy: { tokenNo: 'asc' },
+  });
+  const wanted = normalizeName(name);
+  const match = candidates.find((t) => normalizeName(t.patientName) === wanted);
+  if (!match) return null;
+  const { patientName: _patientName, ...token } = match;
+  return token;
+}
+
+function outsideHours(doctorName: string, check: Exclude<HoursCheck, { ok: true }>, tz: string) {
+  const at = (d: Date) => formatInTimeZone(d, tz, 'h:mm a');
+  const on = (d: Date) => formatInTimeZone(d, tz, 'EEE d MMM, h:mm a');
+  switch (check.reason) {
+    case 'TOO_EARLY':
+      return new AppError(
+        'OUTSIDE_HOURS',
+        409,
+        `Tokens for ${doctorName} open at ${at(check.opensAt)}. The doctor starts at ${at(check.sessionStart)}.`,
+        { reason: check.reason, opensAt: check.opensAt, sessionStart: check.sessionStart },
+      );
+    case 'CLOSED':
+      return new AppError(
+        'OUTSIDE_HOURS',
+        409,
+        `${doctorName} has finished for today. Next session: ${on(check.nextOpenAt)}.`,
+        { reason: check.reason, nextOpenAt: check.nextOpenAt },
+      );
+    case 'NO_HOURS':
+      return new AppError(
+        'OUTSIDE_HOURS',
+        409,
+        `${doctorName} is not taking tokens online. Please contact the clinic.`,
+        { reason: check.reason },
+      );
+  }
+}

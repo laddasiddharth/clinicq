@@ -13,8 +13,29 @@ export async function createClinic(name = 'Test Clinic') {
   return prisma.clinic.create({ data: { name, slug: `clinic-${unique()}` } });
 }
 
-export async function createDoctor(clinicId: string, name = 'Dr. Test') {
-  return prisma.doctor.create({ data: { clinicId, name } });
+export interface DoctorOptions {
+  /** Hours every day 00:00–23:59, so real-clock HTTP tests can always take tokens. */
+  alwaysOpen?: boolean;
+  hours?: { weekday: number; startTime: string; endTime: string }[];
+  dailyTokenLimit?: number;
+  isActive?: boolean;
+}
+
+export async function createDoctor(clinicId: string, name = 'Dr. Test', opts: DoctorOptions = {}) {
+  const hours =
+    opts.hours ??
+    (opts.alwaysOpen
+      ? [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, startTime: '00:00', endTime: '23:59' }))
+      : []);
+  return prisma.doctor.create({
+    data: {
+      clinicId,
+      name,
+      dailyTokenLimit: opts.dailyTokenLimit,
+      isActive: opts.isActive,
+      hours: { create: hours },
+    },
+  });
 }
 
 export async function createStaff(
