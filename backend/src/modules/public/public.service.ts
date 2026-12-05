@@ -21,7 +21,7 @@ import { buildSnapshots } from '../queues/queues.snapshot';
 export async function getPublicClinic(
   slug: string,
   now: Date = new Date(),
-): Promise<PublicClinicResponse> {
+): Promise<Omit<PublicClinicResponse, 'otpRequired'>> {
   const clinic = await prisma.clinic.findUnique({ where: { slug } });
   if (!clinic) throw notFound('Clinic');
   const today = clinicToday(clinic.timezone, now);

@@ -58,3 +58,35 @@ async function verify(token: string | undefined, issuer: string): Promise<StaffC
     return null;
   }
 }
+
+// ── OTP tickets (Phase 3.3, D-32) ─────────────────────────────────────────────
+
+/** How long a verified phone may take tokens without a new code. */
+export const OTP_TICKET_TTL_SECONDS = 10 * 60;
+const otpSecret = new TextEncoder().encode(env.OTP_TICKET_SECRET);
+/** Own issuer: a ticket is never a session or a socket ticket, and the other way round. */
+const OTP_ISSUER = 'clinicq-otp';
+
+/** Proof that `phone` (E.164) received and entered a code. Reusable until it expires (D-32). */
+export function signOtpTicket(phone: string): Promise<string> {
+  return new SignJWT({ phone })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuer(OTP_ISSUER)
+    .setIssuedAt()
+    .setExpirationTime(`${OTP_TICKET_TTL_SECONDS}s`)
+    .sign(otpSecret);
+}
+
+/** The verified phone, or null if the ticket is missing, expired, forged or not an OTP ticket. */
+export async function verifyOtpTicket(ticket: string | undefined): Promise<string | null> {
+  if (!ticket) return null;
+  try {
+    const { payload } = await jwtVerify(ticket, otpSecret, {
+      issuer: OTP_ISSUER,
+      algorithms: ['HS256'],
+    });
+    return typeof payload.phone === 'string' ? payload.phone : null;
+  } catch {
+    return null;
+  }
+}

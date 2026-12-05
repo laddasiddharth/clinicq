@@ -24,3 +24,38 @@ describe('env notifier settings (D-30)', () => {
     expect(JSON.stringify(res.error?.issues)).toContain('not implemented');
   });
 });
+
+describe('env OTP settings (3.3, D-32)', () => {
+  const prod = {
+    ...base,
+    NODE_ENV: 'production',
+    OTP_PEPPER: 'p'.repeat(32),
+    OTP_TICKET_SECRET: 't'.repeat(32),
+  };
+
+  it('requires OTP in production and not elsewhere, unless set', () => {
+    expect(EnvSchema.parse(prod).REQUIRE_OTP).toBe(true);
+    expect(EnvSchema.parse(base).REQUIRE_OTP).toBe(false);
+    expect(EnvSchema.parse({ ...prod, REQUIRE_OTP: 'false' }).REQUIRE_OTP).toBe(false);
+    expect(EnvSchema.parse({ ...base, REQUIRE_OTP: 'true' }).REQUIRE_OTP).toBe(true);
+  });
+
+  it('needs a pepper and a ticket secret in production', () => {
+    expect(EnvSchema.safeParse({ ...prod, OTP_PEPPER: undefined }).success).toBe(false);
+    expect(EnvSchema.safeParse({ ...prod, OTP_TICKET_SECRET: 'short' }).success).toBe(false);
+    expect(EnvSchema.safeParse(base).success).toBe(true);
+  });
+
+  it('refuses Telegram with required OTP in production: codes must reach the phone', () => {
+    const res = EnvSchema.safeParse({ ...prod, NOTIFIER: 'telegram', TELEGRAM_BOT_TOKEN: '1:a' });
+    expect(res.success).toBe(false);
+    expect(
+      EnvSchema.safeParse({
+        ...prod,
+        NOTIFIER: 'telegram',
+        TELEGRAM_BOT_TOKEN: '1:a',
+        REQUIRE_OTP: 'false',
+      }).success,
+    ).toBe(true);
+  });
+});

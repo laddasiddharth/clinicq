@@ -13,12 +13,18 @@ import { routeParam } from '../../lib/params';
 import { cancelTokenByPatient, issueToken } from '../tokens/tokens.service';
 import { getDisplay, getPublicClinic, getTokenView } from './public.service';
 import { afterQueueChange } from '../queues/queues.after';
+import { checkOtpTicket } from '../otp/otp.service';
+import { createOtpRouter } from '../otp/otp.routes';
 
 const TokenId = z.uuid();
 
 /** Routes patients use without logging in. Mounted at /public. */
-export function createPublicRouter(rateLimits: RateLimitOptions = {}) {
+export function createPublicRouter(
+  rateLimits: RateLimitOptions = {},
+  { requireOtp }: { requireOtp: boolean },
+) {
   const router = Router();
+  router.use('/otp', createOtpRouter());
 
   const tokenLimiter = createRateLimiter(
     {
@@ -29,13 +35,15 @@ export function createPublicRouter(rateLimits: RateLimitOptions = {}) {
     rateLimits,
   );
 
-  // Take a token by scanning the clinic's QR code (F3). OTP becomes required in Phase 3.
+  // Take a token by scanning the clinic's QR code (F3). Needs an OTP ticket when required (3.3).
   router.post('/doctors/:doctorId/tokens', tokenLimiter, async (req, res) => {
     const input = CreateTokenInput.parse(req.body);
+    const { phoneVerified } = await checkOtpTicket(input.otpTicket, input.patientPhone, requireOtp);
     const result = await issueToken({
       doctorId: routeParam(req, 'doctorId'),
       patientName: input.patientName,
       patientPhone: input.patientPhone,
+      phoneVerified,
       source: 'QR',
     });
     if (!result.existing) afterQueueChange(result.token.queueDayId); // after commit (D-20, D-31)
@@ -45,7 +53,10 @@ export function createPublicRouter(rateLimits: RateLimitOptions = {}) {
 
   // Clinic page after scanning the QR: doctors, open now?, how many waiting. Counts only.
   router.get('/clinics/:slug', async (req, res) => {
-    const body: PublicClinicResponse = await getPublicClinic(routeParam(req, 'slug'));
+    const body: PublicClinicResponse = {
+      ...(await getPublicClinic(routeParam(req, 'slug'))),
+      otpRequired: requireOtp,
+    };
     res.json(body);
   });
 

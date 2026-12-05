@@ -25,7 +25,7 @@ async function ClinicContent({ params }: { params: PageProps<'/c/[slug]'>['param
         <h1 className="text-3xl font-bold">{data.clinic.name}</h1>
         {data.clinic.address && <p className="mt-1 text-slate-600">{data.clinic.address}</p>}
       </header>
-      <TakeTokenForm doctors={data.doctors} />
+      <TakeTokenForm doctors={data.doctors} otpRequired={data.otpRequired} />
     </>
   );
 }

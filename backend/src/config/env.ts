@@ -7,10 +7,12 @@ if (process.env.NODE_ENV !== 'test' && existsSync('.env')) {
   process.loadEnvFile('.env');
 }
 
-const bool = z
-  .enum(['true', 'false'])
-  .default('false')
-  .transform((v) => v === 'true');
+/** `KEY=` in a .env file means "not set". */
+const optional = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((v) => (v === '' ? undefined : v), schema.optional());
+
+/** Used only outside production when OTP_PEPPER is not set (D-32). */
+const DEV_OTP_PEPPER = 'clinicq-dev-otp-pepper-not-for-production';
 
 export const EnvSchema = z
   .object({
@@ -21,9 +23,14 @@ export const EnvSchema = z
     DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
     JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
     COOKIE_NAME: z.string().default('cq_session'),
-    REQUIRE_OTP: bool,
+    /** Default: on in production, off elsewhere (Phase 3.3). */
+    REQUIRE_OTP: optional(z.enum(['true', 'false'])),
+    /** Mixed into every OTP hash. Required (32+ chars) in production. */
+    OTP_PEPPER: optional(z.string()),
+    /** Signs OTP tickets. Required (32+ chars) in production; JWT_SECRET elsewhere. */
+    OTP_TICKET_SECRET: optional(z.string()),
     NOTIFIER: z.enum(['console', 'telegram', 'msg91']).default('console'),
-    TELEGRAM_BOT_TOKEN: z.string().optional(),
+    TELEGRAM_BOT_TOKEN: optional(z.string()),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
   })
   .superRefine((e, ctx) => {
@@ -42,7 +49,38 @@ export const EnvSchema = z
         message: 'NOTIFIER=msg91 is not implemented yet (Phase 3.5); use console or telegram',
       });
     }
-  });
+    const production = e.NODE_ENV === 'production';
+    if (production) {
+      for (const key of ['OTP_PEPPER', 'OTP_TICKET_SECRET'] as const) {
+        if ((e[key]?.length ?? 0) < 32) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: `${key} must be at least 32 characters in production`,
+          });
+        }
+      }
+    }
+    // D-32: a code must reach the phone number itself; Telegram only knows chat ids.
+    if (production && requireOtp(e) && e.NOTIFIER === 'telegram') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['REQUIRE_OTP'],
+        message:
+          'OTP codes cannot be sent with NOTIFIER=telegram. Use an SMS notifier, or set REQUIRE_OTP=false',
+      });
+    }
+  })
+  .transform((e) => ({
+    ...e,
+    REQUIRE_OTP: requireOtp(e),
+    OTP_PEPPER: e.OTP_PEPPER ?? DEV_OTP_PEPPER,
+    OTP_TICKET_SECRET: e.OTP_TICKET_SECRET ?? e.JWT_SECRET,
+  }));
+
+function requireOtp(e: { REQUIRE_OTP?: 'true' | 'false'; NODE_ENV: string }): boolean {
+  return e.REQUIRE_OTP === undefined ? e.NODE_ENV === 'production' : e.REQUIRE_OTP === 'true';
+}
 
 const parsed = EnvSchema.safeParse(process.env);
 if (!parsed.success) {

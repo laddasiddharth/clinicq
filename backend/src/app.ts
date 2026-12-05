@@ -16,10 +16,12 @@ import { createTokensRouter } from './modules/tokens/tokens.routes';
 export interface AppOptions {
   /** Tests that fire many requests from one IP pass `{ enabled: false }`. */
   rateLimits?: RateLimitOptions;
+  /** Override REQUIRE_OTP (tests of both modes). */
+  requireOtp?: boolean;
 }
 
 /** Builds the Express app without listening, so tests can use it with Supertest. */
-export function createApp({ rateLimits = {} }: AppOptions = {}) {
+export function createApp({ rateLimits = {}, requireOtp = env.REQUIRE_OTP }: AppOptions = {}) {
   const app = express();
 
   app.set('trust proxy', 1); // behind Render / Vercel rewrites: real client IP for rate limits
@@ -35,7 +37,7 @@ export function createApp({ rateLimits = {} }: AppOptions = {}) {
   });
 
   app.use('/auth', createAuthRouter(rateLimits));
-  app.use('/public', createPublicRouter(rateLimits));
+  app.use('/public', createPublicRouter(rateLimits, { requireOtp }));
   app.use('/doctors', createDoctorsRouter());
   app.use('/queues', createQueuesRouter());
   app.use('/tokens', createTokensRouter());

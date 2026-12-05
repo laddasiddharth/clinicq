@@ -91,6 +91,8 @@ export interface PublicDoctor {
 export interface PublicClinicResponse {
   clinic: { name: string; address: string | null; slug: string };
   doctors: PublicDoctor[];
+  /** Taking a token needs a phone code first (Phase 3.3, REQUIRE_OTP). */
+  otpRequired: boolean;
 }
 
 export interface ApiErrorBody {

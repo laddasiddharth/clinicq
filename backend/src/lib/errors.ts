@@ -14,6 +14,8 @@ export type ErrorCode =
   | 'PHONE_LIMIT'
   | 'UNDO_EXPIRED'
   | 'OTP_INVALID'
+  | 'OTP_REQUIRED'
+  | 'OTP_SEND_FAILED'
   | 'INTERNAL';
 
 /** Throw this from services; the error middleware turns it into `{ error: { code, message } }`. */
