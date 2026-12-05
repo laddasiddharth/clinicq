@@ -34,6 +34,8 @@ interface TokenView {                    // GET /public/tokens/:id
   queue: { queueDayId: string; status: QueueStatus; version: number; currentTokenNo: number | null };
   peopleAhead: number; estimate: WaitEstimate | null;
   message: string | null;                // "Doctor on a short break", "Clinic closed for today", …
+  alerts: { telegramUrl: string | null;   // t.me/<bot>?start=<id> while the bot runs (3.5, D-34)
+            telegramLinked: boolean };
 }
 ```
 

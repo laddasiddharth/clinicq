@@ -105,6 +105,8 @@ interface Notifier {
 ```
 Implementations: `ConsoleNotifier` (dev default), `TelegramNotifier` (free), `Msg91Notifier` (DLT template). Selected by `NOTIFIER` env. Trigger after every committed queue change (`afterQueueChange`, D-31): find WAITING tokens with ≤ 2 ahead and `notified_at IS NULL` (skipped while PAUSED/CLOSED) → set `notified_at` in a conditional `UPDATE … WHERE notified_at IS NULL RETURNING` (claims it once) → send → on failure retry 3× after 1 s / 5 s / 30 s, re-checking the token each time (in-process `notifications/retry.ts`, job-shaped for QueueForge later; D-30). Tests swap the notifier with `setNotifier(spy)`.
 
+Telegram (3.5, D-34): with `NOTIFIER=telegram` the backend long-polls the bot (`notifications/telegram.bot.ts`; one process only). The token page links to `t.me/<bot>?start=<tokenId>`; "/start <tokenId>" stores the chat id in `tokens.notify_channel/notify_address`, "/stop" clears it. Alerts go to that chat; tokens without a linked chat get none. OTP codes can't use Telegram (D-32).
+
 ## Day boundary (D-10, D-11)
 
 - QueueDay created lazily on first token (or first staff open) for `clinicToday(tz)`.

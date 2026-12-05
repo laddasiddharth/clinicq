@@ -161,6 +161,7 @@ describeDb('public reads', () => {
       peopleAhead: 2,
       estimate: { lowMin: 10, highMin: 20, avgConsultMinutes: 8, paused: false },
       message: null,
+      alerts: { telegramUrl: null, telegramLinked: false },
     });
     // Nobody else's name, and not even this patient's phone.
     expect(JSON.stringify(v)).not.toMatch(/Patient [12]|9000|\+91/);

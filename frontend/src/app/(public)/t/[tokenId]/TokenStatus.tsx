@@ -165,6 +165,10 @@ export function TokenStatus({ initial }: { initial: TokenView }) {
         </dl>
       )}
 
+      {waiting && token.alerts.telegramUrl && (
+        <TelegramAlerts url={token.alerts.telegramUrl} linked={token.alerts.telegramLinked} />
+      )}
+
       {error && <Alert>{error}</Alert>}
 
       {CANCELLABLE.has(token.status) &&
@@ -211,5 +215,32 @@ function YourTurn({ token }: { token: TokenView }) {
       {token.message && <p className="text-xl">{token.message}</p>}
       <p className="text-lg text-teal-100">{token.clinic.name}</p>
     </section>
+  );
+}
+
+/**
+ * Telegram alerts (3.5, D-34): a deep link that opens the clinic's bot with this token. Coming
+ * back to the page re-fetches (visibilitychange), so "linked" shows up by itself.
+ */
+function TelegramAlerts({ url, linked }: { url: string; linked: boolean }) {
+  if (linked) {
+    return (
+      <p className="rounded-xl bg-sky-50 p-4 text-sky-900">
+        Telegram alerts are on. We&apos;ll message you there when it&apos;s almost your turn.
+      </p>
+    );
+  }
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="flex min-h-12 flex-col items-center justify-center rounded-xl border border-sky-600 px-5 py-3 text-center text-lg font-semibold text-sky-800 hover:bg-sky-50"
+    >
+      Get alerts on Telegram
+      <span className="text-base font-normal text-slate-600">
+        Free. We&apos;ll message you when 2 people are ahead of you.
+      </span>
+    </a>
   );
 }

@@ -53,6 +53,8 @@ export async function runNotifyJob(job: NotifyJob, deps: NotifyDeps = {}): Promi
         tokenNo: true,
         status: true,
         patientPhone: true,
+        notifyChannel: true,
+        notifyAddress: true,
         queueDay: { select: { doctor: { select: { name: true } } } },
       },
     });
@@ -61,8 +63,13 @@ export async function runNotifyJob(job: NotifyJob, deps: NotifyDeps = {}): Promi
       return 'SKIPPED';
     }
 
-    // Telegram needs the chat id from the deep link (Phase 3.5); until then only phones.
-    const to = notifier.channel === 'telegram' ? '' : token.patientPhone;
+    // Telegram reaches only patients who linked the bot from their token page (D-34).
+    const to =
+      notifier.channel === 'telegram'
+        ? token.notifyChannel === 'TELEGRAM'
+          ? (token.notifyAddress ?? '')
+          : ''
+        : token.patientPhone;
     if (!to || to === 'redacted') {
       logger.info({ ...log, reason: 'no address' }, 'NOTIFY_SKIPPED');
       return 'SKIPPED';

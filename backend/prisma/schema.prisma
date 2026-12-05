@@ -37,6 +37,11 @@ enum TokenSource {
   BOOKED
 }
 
+/// Extra alert channel a patient linked to a token (3.5). SMS needs none: it uses the phone.
+enum NotifyChannel {
+  TELEGRAM
+}
+
 enum EventType {
   CREATED
   CALLED
@@ -136,24 +141,26 @@ model QueueDay {
 }
 
 model Token {
-  id               String      @id @default(uuid())
-  queueDayId       String      @map("queue_day_id")
-  tokenNo          Int         @map("token_no")
-  patientName      String      @map("patient_name")
-  patientPhone     String      @map("patient_phone") // E.164 (+91…), '' for walk-ins without phone, 'redacted' after 90 days
-  phoneVerified    Boolean     @default(false) @map("phone_verified")
+  id               String         @id @default(uuid())
+  queueDayId       String         @map("queue_day_id")
+  tokenNo          Int            @map("token_no")
+  patientName      String         @map("patient_name")
+  patientPhone     String         @map("patient_phone") // E.164 (+91…), '' for walk-ins without phone, 'redacted' after 90 days
+  phoneVerified    Boolean        @default(false) @map("phone_verified")
   source           TokenSource
-  status           TokenStatus @default(WAITING)
-  isPriority       Boolean     @default(false) @map("is_priority") // emergency walk-ins go next (D-08)
-  estimatedWaitMin Int?        @map("estimated_wait_min") // midpoint at creation, for accuracy metric
-  createdAt        DateTime    @default(now()) @map("created_at")
-  calledAt         DateTime?   @map("called_at")
-  startedAt        DateTime?   @map("started_at") // = calledAt (D-07)
-  doneAt           DateTime?   @map("done_at")
-  skippedAt        DateTime?   @map("skipped_at")
-  recalledAt       DateTime?   @map("recalled_at") // orders recalled tokens ahead (D-02)
-  cancelledAt      DateTime?   @map("cancelled_at")
-  notifiedAt       DateTime?   @map("notified_at")
+  status           TokenStatus    @default(WAITING)
+  isPriority       Boolean        @default(false) @map("is_priority") // emergency walk-ins go next (D-08)
+  estimatedWaitMin Int?           @map("estimated_wait_min") // midpoint at creation, for accuracy metric
+  createdAt        DateTime       @default(now()) @map("created_at")
+  calledAt         DateTime?      @map("called_at")
+  startedAt        DateTime?      @map("started_at") // = calledAt (D-07)
+  doneAt           DateTime?      @map("done_at")
+  skippedAt        DateTime?      @map("skipped_at")
+  recalledAt       DateTime?      @map("recalled_at") // orders recalled tokens ahead (D-02)
+  cancelledAt      DateTime?      @map("cancelled_at")
+  notifiedAt       DateTime?      @map("notified_at")
+  notifyChannel    NotifyChannel? @map("notify_channel") // where alerts go besides SMS (3.5, D-34)
+  notifyAddress    String?        @map("notify_address") // Telegram chat id; cleared by /stop
 
   queueDay QueueDay @relation(fields: [queueDayId], references: [id], onDelete: Cascade)
   events   Event[]

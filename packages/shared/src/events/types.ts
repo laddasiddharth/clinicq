@@ -61,6 +61,8 @@ export interface TokenView {
   peopleAhead: number;
   estimate: WaitEstimate | null;
   message: string | null;
+  /** Telegram alerts (3.5): deep link when the clinic runs the bot, and whether it's linked. */
+  alerts: { telegramUrl: string | null; telegramLinked: boolean };
 }
 
 /** POST /public/clinics/:slug/find-tokens: today's active tokens for the verified phone. */

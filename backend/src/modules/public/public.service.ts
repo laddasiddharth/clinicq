@@ -18,6 +18,7 @@ import { isAcceptingTokens } from '../../lib/hours';
 import { clinicToday } from '../../lib/time';
 import { countAhead, estimateFor, loadEstimateContext } from '../queues/queues.estimate';
 import { buildSnapshots } from '../queues/queues.snapshot';
+import { getTelegramBotUsername } from '../../notifications/telegram.bot';
 
 /** Clinic page: active doctors that haven't been closed for today, with counts only. */
 export async function getPublicClinic(
@@ -159,6 +160,16 @@ export async function getTokenView(tokenId: string, now: Date = new Date()): Pro
       isPast,
       doctorActive: doctor.isActive,
     }),
+    alerts: telegramAlerts(token),
+  };
+}
+
+/** Deep link to the clinic's Telegram bot for this token (3.5, D-34); null without a bot. */
+function telegramAlerts(token: { id: string; notifyChannel: string | null }) {
+  const bot = getTelegramBotUsername();
+  return {
+    telegramUrl: bot ? `https://t.me/${bot}?start=${token.id}` : null,
+    telegramLinked: token.notifyChannel === 'TELEGRAM',
   };
 }
 
