@@ -97,9 +97,13 @@ paused → same numbers, flag `paused: true` (UI shows "Doctor on a short break"
 ## Notifications (Phase 3)
 
 ```ts
-interface Notifier { send(to: string, message: string): Promise<{ ok: boolean; providerId?: string }> }
+interface Notifier {
+  readonly channel: 'console' | 'telegram' | 'msg91';
+  // never throws: failures are { ok: false, error }
+  send(to: string, message: string, kind?: 'ALMOST_TURN' | 'OTP'): Promise<{ ok: boolean; providerId?: string; error?: string }>;
+}
 ```
-Implementations: `ConsoleNotifier` (dev default), `TelegramNotifier` (free), `Msg91Notifier` (DLT template). Selected by `NOTIFIER` env. Trigger after each call-next: find WAITING tokens with exactly 2 ahead and `notified_at IS NULL` → set `notified_at` in a conditional `UPDATE … WHERE notified_at IS NULL RETURNING` (claims it once) → send → on failure retry 3× with backoff (in-process, QueueForge later).
+Implementations: `ConsoleNotifier` (dev default), `TelegramNotifier` (free), `Msg91Notifier` (DLT template). Selected by `NOTIFIER` env. Trigger after each call-next: find WAITING tokens with exactly 2 ahead and `notified_at IS NULL` → set `notified_at` in a conditional `UPDATE … WHERE notified_at IS NULL RETURNING` (claims it once) → send → on failure retry 3× after 1 s / 5 s / 30 s, re-checking the token each time (in-process `notifications/retry.ts`, job-shaped for QueueForge later; D-30). Tests swap the notifier with `setNotifier(spy)`.
 
 ## Day boundary (D-10, D-11)
 
