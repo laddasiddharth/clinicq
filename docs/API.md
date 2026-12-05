@@ -39,7 +39,7 @@ interface TokenView {                    // GET /public/tokens/:id
 
 ## Auth
 
-`StaffProfile = { id, name, email, role, clinicId, clinicName, doctorId }` (`packages/shared/src/schemas/auth.ts`).
+`StaffProfile = { id, name, email, role, clinicId, clinicName, clinicSlug, doctorId }` (`packages/shared/src/schemas/auth.ts`).
 
 | Method | Path | Body | Response |
 |---|---|---|---|

@@ -18,7 +18,7 @@ const profileSelect = {
   doctorId: true,
   isActive: true,
   passwordHash: true,
-  clinic: { select: { name: true } },
+  clinic: { select: { name: true, slug: true } },
 } as const;
 
 type StaffRow = NonNullable<Awaited<ReturnType<typeof findStaff>>>;
@@ -35,6 +35,7 @@ function toProfile(staff: StaffRow): StaffProfile {
     role: staff.role,
     clinicId: staff.clinicId,
     clinicName: staff.clinic.name,
+    clinicSlug: staff.clinic.slug,
     doctorId: staff.doctorId,
   };
 }

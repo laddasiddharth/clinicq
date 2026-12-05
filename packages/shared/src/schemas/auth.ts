@@ -15,6 +15,8 @@ export interface StaffProfile {
   role: StaffRole;
   clinicId: string;
   clinicName: string;
+  /** Public link is `${WEB_URL}/c/${clinicSlug}` (QR poster, D-29). */
+  clinicSlug: string;
   doctorId: string | null;
 }
 

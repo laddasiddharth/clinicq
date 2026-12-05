@@ -48,6 +48,7 @@ describeDb('auth', () => {
       role: 'RECEPTIONIST',
       clinicId: clinic.id,
       clinicName: 'Sunrise Clinic',
+      clinicSlug: clinic.slug,
       doctorId: null,
     });
     expect(JSON.stringify(res.body)).not.toContain('passwordHash');
