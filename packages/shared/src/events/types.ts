@@ -1,4 +1,5 @@
 import type { QueueStatus, TokenSource, TokenStatus } from '../schemas/enums';
+import type { JoinAck, JoinRoomInput } from '../schemas/queue';
 
 export interface WaitEstimate {
   lowMin: number;
@@ -96,10 +97,7 @@ export interface ApiErrorBody {
   error: { code: string; message: string; details?: unknown };
 }
 
-export type JoinRequest =
-  | { room: 'queue'; queueDayId: string }
-  | { room: 'staff'; queueDayId: string }
-  | { room: 'display'; clinicSlug: string };
+export type JoinRequest = JoinRoomInput;
 
 export interface ServerToClientEvents {
   'queue:updated': (snapshot: PublicQueueSnapshot) => void;
@@ -113,6 +111,6 @@ export interface ServerToClientEvents {
 }
 
 export interface ClientToServerEvents {
-  join: (req: JoinRequest, ack?: (res: { ok: boolean; error?: string }) => void) => void;
+  join: (req: JoinRequest, ack?: (res: JoinAck) => void) => void;
   leave: (req: JoinRequest) => void;
 }

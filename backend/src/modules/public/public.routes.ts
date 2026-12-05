@@ -9,6 +9,7 @@ import { z } from 'zod';
 import { notFound } from '../../lib/errors';
 import { createRateLimiter, type RateLimitOptions } from '../../middleware/rateLimit';
 import { routeParam } from '../../lib/params';
+import { publishQueue } from '../../realtime/broadcast';
 import { issueToken } from '../tokens/tokens.service';
 import { getPublicClinic, getTokenView } from './public.service';
 
@@ -36,6 +37,7 @@ export function createPublicRouter(rateLimits: RateLimitOptions = {}) {
       patientPhone: input.patientPhone,
       source: 'QR',
     });
+    if (!result.existing) publishQueue(result.token.queueDayId); // after commit (D-20)
     const body: IssueTokenResponse = { token: result.token, existing: result.existing };
     res.status(result.existing ? 200 : 201).json(body);
   });

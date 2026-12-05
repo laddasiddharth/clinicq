@@ -105,10 +105,12 @@ Connect: `io(NEXT_PUBLIC_SOCKET_URL, { withCredentials: true })`.
 
 | Direction | Event | Payload |
 |---|---|---|
-| C→S | `join` | `{ room: 'queue', queueDayId }` · `{ room: 'staff', queueDayId }` (cookie checked) · `{ room: 'display', clinicSlug }` |
-| C→S | `leave` | same |
-| S→C | `queue:updated` | `PublicQueueSnapshot` |
-| S→C | `queue:staff-updated` | `StaffQueueSnapshot` |
-| S→C | `token:called` | `{ queueDayId, tokenNo, isPriority, doctorName }` (TV chime) |
+| C→S | `join` | **JoinRoomInput** `{ room: 'queue', queueDayId }` · `{ room: 'staff', queueDayId }` (cookie checked) · `{ room: 'display', clinicSlug }`. Ack **JoinAck** `{ ok: true }` or `{ ok: false, error: 'BAD_REQUEST' \| 'NOT_FOUND' \| 'UNAUTHORIZED' \| 'FORBIDDEN' \| 'INTERNAL' }` (D-19) |
+| C→S | `leave` | same (no ack) |
+| S→C | `queue:updated` | `PublicQueueSnapshot` → `queue:{id}` and `clinic:{clinicId}:display` |
+| S→C | `queue:staff-updated` | `StaffQueueSnapshot` → `queue:{id}:staff` |
+| S→C | `token:called` | `{ queueDayId, tokenNo, isPriority, doctorName }` (TV chime) → `queue:{id}` and `clinic:{clinicId}:display` |
+
+Sent after commit by every queue mutation: token issue (QR and walk-in; not for a duplicate), call next, skip, recall, done, pause, resume, close, undo — and patient cancel (Phase 2.3). Not awaited by the response; a failed broadcast is logged only (D-20).
 
 Client rules: on `connect` → re-join rooms → REST re-fetch. Ignore payloads whose `version` < local.

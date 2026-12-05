@@ -3,6 +3,7 @@ import { type Request, type Response, Router } from 'express';
 import { routeParam } from '../../lib/params';
 import { requireAuth, requireRole } from '../../middleware/auth';
 import { assertQueueDayInClinic, staffOf } from '../../middleware/scopeClinic';
+import { publishQueue } from '../../realtime/broadcast';
 import { callNext, close, pause, type QueueActionResult, resume, undo } from './queues.actions';
 
 type QueueAction = (input: {
@@ -18,6 +19,7 @@ function handle(action: QueueAction) {
     const queueDay = await assertQueueDayInClinic(staff, routeParam(req, 'queueDayId'));
     const { expectedVersion } = QueueActionInput.parse(req.body);
     const result = await action({ queueDayId: queueDay.id, expectedVersion, staffId: staff.id });
+    publishQueue(queueDay.id, { called: result.called }); // after commit (D-20)
     const body: StaffQueueSnapshot = result.snapshot;
     res.json(body);
   };
@@ -48,6 +50,7 @@ export function createQueuesRouter() {
       eventId,
       staffId: staff.id,
     });
+    publishQueue(queueDay.id); // after commit (D-20)
     const body: StaffQueueSnapshot = result.snapshot;
     res.json(body);
   });
