@@ -10,10 +10,11 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@clinicq/shared": "*",
     "next": "16.5.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "@clinicq/shared": "*"
+    "socket.io-client": "^4.8.4"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

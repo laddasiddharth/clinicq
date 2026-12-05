@@ -21,3 +21,9 @@ export interface StaffProfile {
 export interface AuthResponse {
   staff: StaffProfile;
 }
+
+/** GET /auth/socket-ticket: proves who a staff socket is, across domains (D-21). */
+export interface SocketTicketResponse {
+  ticket: string;
+  expiresInSec: number;
+}

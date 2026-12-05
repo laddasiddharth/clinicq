@@ -2,20 +2,20 @@
  * Socket.IO server (ARCHITECTURE "Real-time"). Server → client only: clients send nothing but
  * `join` / `leave` (CLAUDE.md rule 1). Queue changes go through REST, then `broadcast.ts`.
  *
- * The staff session cookie is read once, at the handshake (D-19). The frontend's socket
- * connects straight to this server with `withCredentials: true` (D-13).
+ * Staff identity is read once, at the handshake (D-19): a socket ticket in `auth.ticket` (D-21),
+ * or else the session cookie (same-site setups such as localhost).
  */
 import type { Server as HttpServer } from 'node:http';
 import type { ClientToServerEvents, ServerToClientEvents } from '@clinicq/shared';
 import { Server } from 'socket.io';
 import { env } from '../config/env';
-import { verifyStaffToken } from '../lib/jwt';
+import { verifySocketTicket, verifyStaffToken } from '../lib/jwt';
 import { logger } from '../lib/logger';
 import type { StaffContext } from '../middleware/scopeClinic';
 import { registerRoomHandlers } from './rooms';
 
 export interface SocketData {
-  /** Set when the handshake carried a valid staff session cookie. */
+  /** Set when the handshake carried a valid socket ticket or staff session cookie. */
   staff: StaffContext | null;
 }
 
@@ -57,9 +57,14 @@ export function attachRealtime(httpServer: HttpServer): RealtimeServer {
   });
 
   io.use(async (socket, next) => {
-    const claims = await verifyStaffToken(
-      readCookie(socket.handshake.headers.cookie, env.COOKIE_NAME),
-    );
+    const auth: unknown = socket.handshake.auth;
+    const ticket =
+      auth && typeof auth === 'object' && 'ticket' in auth && typeof auth.ticket === 'string'
+        ? auth.ticket
+        : undefined;
+    const claims = ticket
+      ? await verifySocketTicket(ticket)
+      : await verifyStaffToken(readCookie(socket.handshake.headers.cookie, env.COOKIE_NAME));
     socket.data.staff = claims
       ? { id: claims.sub, clinicId: claims.clinicId, role: claims.role, doctorId: claims.doctorId }
       : null;

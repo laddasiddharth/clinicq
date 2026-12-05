@@ -46,6 +46,7 @@ interface TokenView {                    // GET /public/tokens/:id
 | POST | `/auth/login` | **LoginInput** `{ email, password }` | 200 **AuthResponse** `{ staff: StaffProfile }` + httpOnly cookie (12 h). 401 `UNAUTHORIZED` (same message for unknown email / wrong password / deactivated), 429 `RATE_LIMITED` after 10 tries per IP per 15 min |
 | POST | `/auth/logout` | — | 204 |
 | GET | `/auth/me` | — | 200 `{ staff: StaffProfile }`; 401 if no/invalid cookie or the account was deactivated |
+| GET | `/auth/socket-ticket` | — | 200 **SocketTicketResponse** `{ ticket, expiresInSec: 60 }` (`Cache-Control: no-store`) for the socket handshake (D-21); 401 without a session |
 
 ## Public (no auth)
 
@@ -101,7 +102,7 @@ Reports response:
 
 ## Socket.IO
 
-Connect: `io(NEXT_PUBLIC_SOCKET_URL, { withCredentials: true })`.
+Connect: `io(NEXT_PUBLIC_SOCKET_URL, { transports: ['websocket', 'polling'], withCredentials: true, auth })` — `frontend/src/lib/socket.ts`. Staff pages pass `auth: { ticket }` from `GET /auth/socket-ticket`, fetched before every connection attempt (D-21); without a ticket the server falls back to the session cookie.
 
 | Direction | Event | Payload |
 |---|---|---|

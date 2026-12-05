@@ -6,6 +6,7 @@ import type {
   JoinRequest,
   PublicQueueSnapshot,
   ServerToClientEvents,
+  SocketTicketResponse,
   StaffQueueSnapshot,
 } from '@clinicq/shared';
 import { io as connect, type Socket } from 'socket.io-client';
@@ -52,11 +53,12 @@ describeDb('realtime', () => {
     return setCookie[0]!.split(';')[0]!;
   }
 
-  async function client(cookie?: string): Promise<Client> {
+  async function client(cookie?: string, auth?: { ticket: string }): Promise<Client> {
     const socket: Client = connect(url, {
       transports: ['websocket'],
       forceNew: true,
       extraHeaders: cookie ? { cookie } : undefined,
+      auth,
     });
     clients.push(socket);
     await new Promise<void>((resolve, reject) => {
@@ -266,6 +268,31 @@ describeDb('realtime', () => {
       .post(`/doctors/${doctor.id}/tokens`)
       .send({ patientName: 'Walk In' });
     await update;
+  });
+
+  it('a socket ticket joins the staff room without a cookie (D-21)', async () => {
+    const { cookie, staff, queueDayId } = await setup();
+    const res = await staff.get('/auth/socket-ticket');
+    expect(res.status).toBe(200);
+    const body = res.body as SocketTicketResponse;
+    expect(body.expiresInSec).toBe(60);
+
+    const desk = await client(undefined, { ticket: body.ticket });
+    expect(await join(desk, { room: 'staff', queueDayId })).toEqual({ ok: true });
+
+    // Tickets and session tokens are not interchangeable.
+    const sessionToken = cookie.split('=')[1]!;
+    const withSession = await client(undefined, { ticket: sessionToken });
+    expect(await join(withSession, { room: 'staff', queueDayId })).toEqual({
+      ok: false,
+      error: 'UNAUTHORIZED',
+    });
+    const me = await request(app).get('/auth/me').set('Cookie', `cq_session=${body.ticket}`);
+    expect(me.status).toBe(401);
+  });
+
+  it('GET /auth/socket-ticket needs a session', async () => {
+    expect((await request(app).get('/auth/socket-ticket')).status).toBe(401);
   });
 
   it('rejects unknown rooms and malformed joins', async () => {

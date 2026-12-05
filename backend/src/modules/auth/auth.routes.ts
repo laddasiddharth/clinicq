@@ -1,8 +1,8 @@
-import { type AuthResponse, LoginInput } from '@clinicq/shared';
+import { type AuthResponse, LoginInput, type SocketTicketResponse } from '@clinicq/shared';
 import { Router } from 'express';
 import { env } from '../../config/env';
 import { unauthorized } from '../../lib/errors';
-import { signStaffToken } from '../../lib/jwt';
+import { SOCKET_TICKET_TTL_SECONDS, signSocketTicket, signStaffToken } from '../../lib/jwt';
 import { requireAuth, sessionCookieOptions } from '../../middleware/auth';
 import { createRateLimiter, type RateLimitOptions } from '../../middleware/rateLimit';
 import { staffOf } from '../../middleware/scopeClinic';
@@ -44,6 +44,21 @@ export function createAuthRouter(rateLimits: RateLimitOptions = {}) {
     const staff = await getProfile(staffOf(req).id);
     if (!staff) throw unauthorized();
     const body: AuthResponse = { staff };
+    res.json(body);
+  });
+
+  // The socket connects straight to this server, where the frontend's cookie isn't sent in
+  // production (different domain). Fetched through /api, so the cookie is first-party (D-21).
+  router.get('/socket-ticket', requireAuth, async (req, res) => {
+    const staff = staffOf(req);
+    const ticket = await signSocketTicket({
+      sub: staff.id,
+      clinicId: staff.clinicId,
+      role: staff.role,
+      doctorId: staff.doctorId,
+    });
+    res.set('Cache-Control', 'no-store');
+    const body: SocketTicketResponse = { ticket, expiresInSec: SOCKET_TICKET_TTL_SECONDS };
     res.json(body);
   });
 

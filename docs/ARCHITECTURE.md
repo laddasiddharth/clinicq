@@ -84,7 +84,7 @@ paused → same numbers, flag `paused: true` (UI shows "Doctor on a short break"
 | `queue:{queueDayId}:staff` | authenticated staff of that clinic | `queue:staff-updated` `StaffQueueSnapshot` (full list, masked phones) |
 | `clinic:{clinicId}:display` | TV | lets one TV show all doctors of a clinic |
 
-- Client emits only `join` / `leave` with a room key; the server validates (staff rooms check the cookie JWT in the socket handshake).
+- Client emits only `join` / `leave` with a room key; the server validates (staff rooms need a staff identity from the handshake: a 60 s socket ticket, or the session cookie on same-site setups — D-21).
 - On `connect` (incl. reconnect) client re-fetches via REST; socket events are hints, REST is truth.
 - Snapshots carry `version`; clients ignore events with `version <` what they have.
 - Phase 4: `@socket.io/redis-adapter` so multiple server instances share rooms.
