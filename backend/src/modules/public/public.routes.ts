@@ -2,6 +2,7 @@ import {
   CreateTokenInput,
   type IssueTokenResponse,
   type PublicClinicResponse,
+  type PublicDisplayResponse,
   type TokenView,
 } from '@clinicq/shared';
 import { Router } from 'express';
@@ -11,7 +12,7 @@ import { createRateLimiter, type RateLimitOptions } from '../../middleware/rateL
 import { routeParam } from '../../lib/params';
 import { publishQueue } from '../../realtime/broadcast';
 import { cancelTokenByPatient, issueToken } from '../tokens/tokens.service';
-import { getPublicClinic, getTokenView } from './public.service';
+import { getDisplay, getPublicClinic, getTokenView } from './public.service';
 
 const TokenId = z.uuid();
 
@@ -45,6 +46,12 @@ export function createPublicRouter(rateLimits: RateLimitOptions = {}) {
   // Clinic page after scanning the QR: doctors, open now?, how many waiting. Counts only.
   router.get('/clinics/:slug', async (req, res) => {
     const body: PublicClinicResponse = await getPublicClinic(routeParam(req, 'slug'));
+    res.json(body);
+  });
+
+  // Waiting-room TV: today's numbers for every active doctor (D-26). Counts and numbers only.
+  router.get('/clinics/:slug/display', async (req, res) => {
+    const body: PublicDisplayResponse = await getDisplay(routeParam(req, 'slug'));
     res.json(body);
   });
 

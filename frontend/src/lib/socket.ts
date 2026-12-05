@@ -230,3 +230,69 @@ export function useQueueRoom<K extends QueueRoomKind>(
 
   return { connectionState, joinError };
 }
+
+export type TokenCalled = Parameters<ServerToClientEvents['token:called']>[0];
+
+export interface DisplayRoomHandlers {
+  /** Any queue of the clinic changed (including a queue created today after the page loaded). */
+  onSnapshot: (snapshot: PublicQueueSnapshot) => void;
+  /** A token was called: chime + announcement. */
+  onCalled: (called: TokenCalled) => void;
+  /** After every successful (re)join: re-fetch the display over REST. */
+  onResync: () => void;
+}
+
+/**
+ * Join a clinic's waiting-room display room (by slug) for every doctor's public snapshot and
+ * `token:called`. Version ordering is per queue, so the page keeps it (it knows every queue).
+ */
+export function useDisplayRoom(
+  clinicSlug: string | null,
+  handlers: DisplayRoomHandlers,
+): { connectionState: ConnectionState; joinError: JoinError | null } {
+  const connectionState = useConnectionState();
+  const [joinError, setJoinError] = useState<JoinError | null>(null);
+
+  const onSnapshot = useEffectEvent((s: PublicQueueSnapshot) => handlers.onSnapshot(s));
+  const onCalled = useEffectEvent((c: TokenCalled) => handlers.onCalled(c));
+  const joined = useEffectEvent((error: JoinError | null) => {
+    setJoinError(error);
+    if (!error) handlers.onResync();
+  });
+
+  useEffect(() => {
+    if (!clinicSlug) return;
+    let cancelled = false;
+    let cleanup: (() => void) | undefined;
+
+    void getSocket(false).then((socket) => {
+      if (cancelled) return;
+      const req: JoinRequest = { room: 'display', clinicSlug };
+      const snapshot = (s: PublicQueueSnapshot) => onSnapshot(s);
+      const called = (c: TokenCalled) => onCalled(c);
+      const join = () =>
+        socket.emit('join', req, (ack) => {
+          if (!cancelled) joined(ack.ok ? null : ack.error);
+        });
+
+      socket.on('queue:updated', snapshot);
+      socket.on('token:called', called);
+      socket.on('connect', join);
+      if (socket.connected) join();
+
+      cleanup = () => {
+        socket.off('queue:updated', snapshot);
+        socket.off('token:called', called);
+        socket.off('connect', join);
+        if (socket.connected) socket.emit('leave', req);
+      };
+    });
+
+    return () => {
+      cancelled = true;
+      cleanup?.();
+    };
+  }, [clinicSlug]);
+
+  return { connectionState, joinError };
+}

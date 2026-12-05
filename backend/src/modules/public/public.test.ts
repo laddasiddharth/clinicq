@@ -1,4 +1,9 @@
-import type { PublicClinicResponse, StaffQueueSnapshot, TokenView } from '@clinicq/shared';
+import type {
+  PublicClinicResponse,
+  PublicDisplayResponse,
+  StaffQueueSnapshot,
+  TokenView,
+} from '@clinicq/shared';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { describeDb, resetDb } from '../../../test/db';
@@ -344,5 +349,68 @@ describeDb('patient cancel (F10, D-23)', () => {
       expect(res.status).toBe(404);
       expect(res.body.error.code).toBe('NOT_FOUND');
     }
+  });
+});
+
+describeDb('waiting-room display (D-26)', () => {
+  const app = createApp({ rateLimits: { enabled: false } });
+
+  beforeEach(resetDb);
+  afterAll(() => prisma.$disconnect());
+
+  const display = async (slug: string) => {
+    const res = await request(app).get(`/public/clinics/${slug}/display`);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return res.body as PublicDisplayResponse;
+  };
+
+  it('every active doctor by name; snapshot only once today has a queue; numbers only', async () => {
+    const clinic = await createClinic('Sunrise Clinic');
+    const rao = await createDoctor(clinic.id, 'Dr. Rao', { alwaysOpen: true });
+    await createDoctor(clinic.id, 'Dr. Reddy', { alwaysOpen: true });
+    await createDoctor(clinic.id, 'Dr. Away', { alwaysOpen: true, isActive: false });
+    for (let i = 1; i <= 5; i++) {
+      const res = await request(app)
+        .post(`/public/doctors/${rao.id}/tokens`)
+        .send({ patientName: `Secret Patient ${i}`, patientPhone: phone(i) });
+      expect(res.status).toBe(201);
+    }
+    const desk = await loginAs(app, (await createStaff(clinic.id, 'RECEPTIONIST')).email);
+    const queue = await prisma.queueDay.findFirstOrThrow();
+    await desk.post(`/queues/${queue.id}/next`).send({ expectedVersion: queue.version });
+
+    const body = await display(clinic.slug);
+    expect(body.clinic).toEqual({ name: 'Sunrise Clinic', slug: clinic.slug });
+    expect(body.doctors.map((d) => d.name)).toEqual(['Dr. Rao', 'Dr. Reddy']);
+    const [raoCol, reddyCol] = body.doctors;
+    expect(raoCol!.snapshot).toMatchObject({
+      queueDayId: queue.id,
+      status: 'OPEN',
+      current: { tokenNo: 1, isPriority: false },
+      waitingCount: 4,
+    });
+    expect(raoCol!.snapshot!.next.map((t) => t.tokenNo)).toEqual([2, 3, 4]);
+    expect(reddyCol!.snapshot).toBeNull();
+
+    const raw = JSON.stringify(body);
+    expect(raw).not.toMatch(/Secret Patient|patientName|phone/i);
+    // Reading the display never creates queue days (D-10).
+    expect(await prisma.queueDay.count()).toBe(1);
+  });
+
+  it("an earlier day's queue is not today's", async () => {
+    const clinic = await createClinic();
+    const rao = await createDoctor(clinic.id, 'Dr. Rao', { alwaysOpen: true });
+    await request(app)
+      .post(`/public/doctors/${rao.id}/tokens`)
+      .send({ patientName: 'P', patientPhone: phone(1) });
+    await prisma.queueDay.updateMany({ data: { date: new Date('2020-01-01T00:00:00Z') } });
+    expect((await display(clinic.slug)).doctors[0]!.snapshot).toBeNull();
+  });
+
+  it('unknown slug → 404', async () => {
+    const res = await request(app).get('/public/clinics/no-such-clinic/display');
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe('NOT_FOUND');
   });
 });

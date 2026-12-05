@@ -57,7 +57,7 @@ interface TokenView {                    // GET /public/tokens/:id
 | GET | `/public/tokens/:id` | — | `TokenView`. `estimate` only while WAITING today; `peopleAhead` counts the CALLED patient + WAITING tokens called first; `message` per D-18. 404 unknown or malformed id | 1 |
 | DELETE | `/public/tokens/:id` | — | 200 `TokenView` (status CANCELLED). WAITING/SKIPPED → CANCELLED; already CANCELLED → 200 (no change); CALLED/DONE → 409 `INVALID_STATE`; 404 unknown or malformed id. No `expectedVersion` (D-23). | 2 |
 | GET | `/public/queues/:queueDayId` | — | `PublicQueueSnapshot` | 2 |
-| GET | `/public/clinics/:slug/display` | — | `PublicQueueSnapshot[]` (all doctors today) | 2 |
+| GET | `/public/clinics/:slug/display` | — | **PublicDisplayResponse** `{ clinic: {name, slug}, doctors: [{ id, name, snapshot: PublicQueueSnapshot \| null }] }` — every active doctor by name; `snapshot` null until today's queue exists; never creates queue days (D-26). 404 unknown slug | 2 |
 | POST | `/public/otp/send` | **OtpSendInput** `{ phone }` | 202 `{ requestId, expiresInSec }` | 3 |
 | POST | `/public/otp/verify` | **OtpVerifyInput** `{ requestId, code }` | 200 `{ otpTicket }` (signed JWT, 10 min, `{phone}`) | 3 |
 | POST | `/public/clinics/:slug/find-tokens` | `{ otpTicket }` | `{ tokens: TokenView[] }` | 3 |

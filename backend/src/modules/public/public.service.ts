@@ -4,6 +4,7 @@
  */
 import type {
   PublicClinicResponse,
+  PublicDisplayResponse,
   PublicDoctor,
   QueueStatus,
   TokenStatus,
@@ -14,6 +15,7 @@ import { notFound } from '../../lib/errors';
 import { isAcceptingTokens } from '../../lib/hours';
 import { clinicToday } from '../../lib/time';
 import { countAhead, estimateFor, loadEstimateContext } from '../queues/queues.estimate';
+import { buildSnapshots } from '../queues/queues.snapshot';
 
 /** Clinic page: active doctors that haven't been closed for today, with counts only. */
 export async function getPublicClinic(
@@ -64,6 +66,37 @@ export async function getPublicClinic(
   return {
     clinic: { name: clinic.name, address: clinic.address, slug: clinic.slug },
     doctors: visible,
+  };
+}
+
+/**
+ * Waiting-room TV (D-26): every active doctor with today's public snapshot, or null when today's
+ * queue doesn't exist yet. Read-only: never creates queue days (D-10); the first token's
+ * broadcast to the clinic's display room fills the column in.
+ */
+export async function getDisplay(
+  slug: string,
+  now: Date = new Date(),
+): Promise<PublicDisplayResponse> {
+  const clinic = await prisma.clinic.findUnique({ where: { slug } });
+  if (!clinic) throw notFound('Clinic');
+  const today = clinicToday(clinic.timezone, now);
+
+  const doctors = await prisma.doctor.findMany({
+    where: { clinicId: clinic.id, isActive: true },
+    select: { id: true, name: true, queueDays: { where: { date: today }, select: { id: true } } },
+    orderBy: { name: 'asc' },
+  });
+
+  return {
+    clinic: { name: clinic.name, slug: clinic.slug },
+    doctors: await Promise.all(
+      doctors.map(async (d) => {
+        const queue = d.queueDays[0];
+        const snapshot = queue ? (await buildSnapshots(prisma, queue.id, now)).public : null;
+        return { id: d.id, name: d.name, snapshot };
+      }),
+    ),
   };
 }
 

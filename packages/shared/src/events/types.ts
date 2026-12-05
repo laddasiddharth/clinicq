@@ -114,3 +114,10 @@ export interface ClientToServerEvents {
   join: (req: JoinRequest, ack?: (res: JoinAck) => void) => void;
   leave: (req: JoinRequest) => void;
 }
+
+/** GET /public/clinics/:slug/display — the waiting-room TV (D-26). Public data only. */
+export interface PublicDisplayResponse {
+  clinic: { name: string; slug: string };
+  /** Every active doctor, by name. `snapshot` is null until today's queue exists (D-10). */
+  doctors: { id: string; name: string; snapshot: PublicQueueSnapshot | null }[];
+}
