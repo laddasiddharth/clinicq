@@ -31,7 +31,7 @@ describe('notification templates', () => {
 
   it('truncates long names to the variable limit, never the link', () => {
     const text = almostTurnMessage({ tokenNo: 7, doctorName: 'Dr. ' + 'x'.repeat(60), link: LINK });
-    expect(text).toContain('Dr. ' + 'x'.repeat(TEMPLATE_VAR_MAX - 4) + ' ');
+    expect(text).toContain('Dr. ' + 'x'.repeat(TEMPLATE_VAR_MAX - 4) + ':');
     expect(text).not.toContain('x'.repeat(TEMPLATE_VAR_MAX));
     expect(text.endsWith(LINK)).toBe(true);
   });

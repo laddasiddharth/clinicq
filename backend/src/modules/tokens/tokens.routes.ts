@@ -3,8 +3,8 @@ import { type Request, type Response, Router } from 'express';
 import { routeParam } from '../../lib/params';
 import { requireAuth, requireRole } from '../../middleware/auth';
 import { assertTokenInClinic, staffOf } from '../../middleware/scopeClinic';
-import { publishQueue } from '../../realtime/broadcast';
 import { done, type QueueActionResult, recall, skip } from '../queues/queues.actions';
+import { afterQueueChange } from '../queues/queues.after';
 
 type TokenAction = (input: {
   queueDayId: string;
@@ -24,7 +24,7 @@ function handle(action: TokenAction) {
       expectedVersion,
       staffId: staff.id,
     });
-    publishQueue(token.queueDayId, { called: result.called }); // after commit (D-20)
+    afterQueueChange(token.queueDayId, { called: result.called }); // after commit (D-20, D-31)
     const body: StaffQueueSnapshot = result.snapshot;
     res.json(body);
   };

@@ -13,6 +13,7 @@ import { type HoursCheck, isAcceptingTokens } from '../../lib/hours';
 import { clinicToday } from '../../lib/time';
 import { countAhead, getRecentDurations, sessionOffsetMin } from '../queues/queues.estimate';
 import { getOrCreateToday } from '../queues/queues.service';
+import { ALMOST_TURN_AHEAD } from '../../notifications/triggers';
 
 export interface IssueTokenInput {
   doctorId: string;
@@ -128,8 +129,9 @@ async function issueTokenTx(tx: Tx, input: IssueTokenInput, now: Date): Promise<
     where: { queueDayId: today.id, status: { in: ['WAITING', 'CALLED'] } },
     select: { id: true, status: true, isPriority: true, recalledAt: true, tokenNo: true },
   });
+  const ahead = countAhead(line, { isPriority, recalledAt: null, tokenNo });
   const estimate = estimateWait({
-    peopleAhead: countAhead(line, { isPriority, recalledAt: null, tokenNo }),
+    peopleAhead: ahead,
     avgConsultMinutes: rollingAverage(
       await getRecentDurations(tx, today.id),
       doctor.avgConsultMinutes,
@@ -148,6 +150,8 @@ async function issueTokenTx(tx: Tx, input: IssueTokenInput, now: Date): Promise<
       source: input.source,
       isPriority,
       estimatedWaitMin: estimateMidpoint(estimate),
+      // Joined almost at the front: no "almost your turn" message, ever (DECISIONS, D-31).
+      notifiedAt: ahead <= ALMOST_TURN_AHEAD ? now : null,
       createdAt: now,
     },
     select: issuedSelect,

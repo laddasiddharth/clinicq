@@ -10,10 +10,10 @@ import { notFound } from '../../lib/errors';
 import { routeParam } from '../../lib/params';
 import { requireAuth, requireRole } from '../../middleware/auth';
 import { assertDoctorInClinic, staffOf } from '../../middleware/scopeClinic';
-import { publishQueue } from '../../realtime/broadcast';
 import { openToday } from '../queues/queues.service';
 import { buildStaffSnapshot } from '../queues/queues.snapshot';
 import { issueToken } from '../tokens/tokens.service';
+import { afterQueueChange } from '../queues/queues.after';
 
 /** Staff routes for a clinic's doctors. Mounted at /doctors. */
 export function createDoctorsRouter() {
@@ -66,7 +66,7 @@ export function createDoctorsRouter() {
       isPriority: input.isPriority,
       byStaff: { staffId: staff.id },
     });
-    if (!result.existing) publishQueue(result.token.queueDayId); // after commit (D-20)
+    if (!result.existing) afterQueueChange(result.token.queueDayId); // after commit (D-20, D-31)
     const body: WalkInResponse = {
       ...result,
       snapshot: await buildStaffSnapshot(prisma, result.token.queueDayId),

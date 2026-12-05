@@ -11,7 +11,7 @@ export const TEMPLATE_VAR_MAX = 30;
 const VAR = '{#var#}';
 
 /** Vars: token number, doctor name, live token link. */
-export const ALMOST_TURN_TEMPLATE = `Token ${VAR} for ${VAR} is 2 away. Please come near the room. ${VAR}`;
+export const ALMOST_TURN_TEMPLATE = `Token ${VAR}, ${VAR}: almost your turn. Please come near the room. ${VAR}`;
 
 /** Vars: 6-digit code. */
 export const OTP_TEMPLATE = `${VAR} is your ClinicQ code to take a token. Valid for 5 minutes. Do not share it.`;

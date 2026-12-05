@@ -10,9 +10,9 @@ import { z } from 'zod';
 import { notFound } from '../../lib/errors';
 import { createRateLimiter, type RateLimitOptions } from '../../middleware/rateLimit';
 import { routeParam } from '../../lib/params';
-import { publishQueue } from '../../realtime/broadcast';
 import { cancelTokenByPatient, issueToken } from '../tokens/tokens.service';
 import { getDisplay, getPublicClinic, getTokenView } from './public.service';
+import { afterQueueChange } from '../queues/queues.after';
 
 const TokenId = z.uuid();
 
@@ -38,7 +38,7 @@ export function createPublicRouter(rateLimits: RateLimitOptions = {}) {
       patientPhone: input.patientPhone,
       source: 'QR',
     });
-    if (!result.existing) publishQueue(result.token.queueDayId); // after commit (D-20)
+    if (!result.existing) afterQueueChange(result.token.queueDayId); // after commit (D-20, D-31)
     const body: IssueTokenResponse = { token: result.token, existing: result.existing };
     res.status(result.existing ? 200 : 201).json(body);
   });
@@ -68,7 +68,7 @@ export function createPublicRouter(rateLimits: RateLimitOptions = {}) {
     const id = TokenId.safeParse(routeParam(req, 'id'));
     if (!id.success) throw notFound('Token');
     const { queueDayId, changed } = await cancelTokenByPatient(id.data);
-    if (changed) publishQueue(queueDayId); // after commit (D-20)
+    if (changed) afterQueueChange(queueDayId); // after commit (D-20, D-31)
     const body: TokenView = await getTokenView(id.data);
     res.json(body);
   });
