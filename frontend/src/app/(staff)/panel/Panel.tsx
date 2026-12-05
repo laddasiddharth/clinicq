@@ -8,18 +8,22 @@ import type {
   StaffTokenRow,
 } from '@clinicq/shared';
 import { useRouter } from 'next/navigation';
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { ConnectionBanner } from '@/components/ConnectionBanner';
 import { Alert, Button } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { formatTime } from '@/lib/format';
+import { useQueueRoom } from '@/lib/socket';
 import { WalkInForm } from './WalkInForm';
 
 type Toast = { text: string; tone: 'info' | 'error' } | null;
 
 /**
- * Reception panel (F4/F5). Phase 1: no sockets; staff press Refresh to see patients who joined
- * from their phones. Every action sends `expectedVersion`; on 409 STALE_STATE the server's fresh
+ * Reception panel (F4/F5/F6). Live through the queue's staff room (Phase 2.4): snapshots from the
+ * socket, from action responses and from 409s all go through `apply`, which never steps back to
+ * an older version. Every action sends `expectedVersion`; on 409 STALE_STATE the server's fresh
  * snapshot is applied and a toast explains why nothing happened (DECISIONS "Running the queue").
+ * Offline (D-22) disables every action. Shortcuts N/S/D/U mirror the buttons (D-25).
  */
 export function Panel() {
   const router = useRouter();
@@ -33,6 +37,20 @@ export function Panel() {
 
   const showToast = useCallback((text: string, tone: 'info' | 'error' = 'info') => {
     setToast({ text, tone });
+  }, []);
+
+  // The doctor on screen, for dropping late snapshots of a doctor we've switched away from.
+  const doctorRef = useRef(doctorId);
+  useEffect(() => {
+    doctorRef.current = doctorId;
+  }, [doctorId]);
+
+  /** Show a snapshot unless it is for another doctor or older than what is shown. */
+  const apply = useCallback((next: StaffQueueSnapshot) => {
+    if (next.doctorId !== doctorRef.current) return;
+    setSnap((prev) =>
+      !prev || prev.queueDayId !== next.queueDayId || next.version >= prev.version ? next : prev,
+    );
   }, []);
 
   useEffect(() => {
@@ -68,15 +86,29 @@ export function Panel() {
   const loadToday = useCallback(
     async (id: string) => {
       try {
-        setSnap(await api<StaffQueueSnapshot>(`/doctors/${id}/today`));
+        apply(await api<StaffQueueSnapshot>(`/doctors/${id}/today`));
       } catch (err) {
         if (err instanceof ApiError && err.status === 401) router.replace('/login');
         else
           showToast(err instanceof ApiError ? err.message : 'Could not load the queue.', 'error');
       }
     },
-    [router, showToast],
+    [apply, router, showToast],
   );
+
+  const { connectionState, joinError } = useQueueRoom(snap?.queueDayId ?? null, 'staff', apply, {
+    // After every (re)join: the socket may have missed changes, REST is the truth.
+    onResync: () => {
+      if (doctorRef.current) void loadToday(doctorRef.current);
+    },
+    version: snap?.version,
+  });
+  const offline = connectionState === 'offline';
+
+  // Session gone (logged out elsewhere or expired): same as a 401 from REST.
+  useEffect(() => {
+    if (joinError === 'UNAUTHORIZED') router.replace('/login');
+  }, [joinError, router]);
 
   useEffect(() => {
     if (!doctorId) return;
@@ -98,10 +130,10 @@ export function Panel() {
 
   /** POST a queue action with the version we last saw. One at a time (buttons disabled). */
   async function act(path: string, extra: Record<string, unknown> = {}) {
-    if (!snap || busy) return;
+    if (!snap || busy || offline) return;
     setBusy(true);
     try {
-      setSnap(
+      apply(
         await api<StaffQueueSnapshot>(path, {
           method: 'POST',
           body: { expectedVersion: snap.version, ...extra },
@@ -110,7 +142,7 @@ export function Panel() {
     } catch (err) {
       if (err instanceof ApiError && err.code === 'STALE_STATE') {
         const fresh = (err.details as { snapshot?: StaffQueueSnapshot } | undefined)?.snapshot;
-        if (fresh) setSnap(fresh);
+        if (fresh) apply(fresh);
         showToast('Queue was updated on another device. Check the list and try again.');
       } else if (err instanceof ApiError && err.status === 401) {
         router.replace('/login');
@@ -176,6 +208,16 @@ export function Panel() {
 
       {doctors.length === 0 && <Alert tone="info">No active doctors in this clinic.</Alert>}
 
+      {joinError && joinError !== 'UNAUTHORIZED' && (
+        <Alert>Live updates are not available for this queue ({joinError}). Reload the page.</Alert>
+      )}
+
+      <ConnectionBanner
+        state={connectionState}
+        reconnectingNote="Live updates paused. You can keep working; the list will catch up."
+        offlineNote="No connection. Buttons are off until it is back, so nobody acts on an old list."
+      />
+
       {toast && (
         <div className="fixed inset-x-0 bottom-4 z-10 mx-auto w-fit max-w-[90vw]">
           <Alert tone={toast.tone}>{toast.text}</Alert>
@@ -185,14 +227,7 @@ export function Panel() {
       {doctorId && !snap && <p className="text-slate-500">Loading queue…</p>}
 
       {snap && (
-        <QueueView
-          snap={snap}
-          busy={busy}
-          isDesk={isDesk}
-          act={act}
-          onRefresh={() => loadToday(snap.doctorId)}
-          onWalkIn={(s) => setSnap(s)}
-        />
+        <QueueView snap={snap} busy={busy || offline} isDesk={isDesk} act={act} onWalkIn={apply} />
       )}
     </main>
   );
@@ -203,14 +238,13 @@ function QueueView({
   busy,
   isDesk,
   act,
-  onRefresh,
   onWalkIn,
 }: {
   snap: StaffQueueSnapshot;
+  /** An action is in flight or the connection is offline: every action is off. */
   busy: boolean;
   isDesk: boolean;
   act: (path: string, extra?: Record<string, unknown>) => Promise<void>;
-  onRefresh: () => Promise<void>;
   onWalkIn: (s: StaffQueueSnapshot) => void;
 }) {
   const by = (status: StaffTokenRow['status']) => snap.tokens.filter((t) => t.status === status);
@@ -222,6 +256,18 @@ function QueueView({
   const closed = snap.status === 'CLOSED';
   const paused = snap.status === 'PAUSED';
   const undoable = useUndoable(snap.undoable);
+
+  // One place says what each action does and when it's allowed: buttons and shortcuts (D-25).
+  const actions = {
+    next: !busy && !closed && !paused ? () => act(`/queues/${snap.queueDayId}/next`) : null,
+    skip: called && !busy ? () => act(`/tokens/${called.id}/skip`) : null,
+    done: called && !busy ? () => act(`/tokens/${called.id}/done`) : null,
+    undo:
+      isDesk && undoable && !busy
+        ? () => act(`/queues/${snap.queueDayId}/undo`, { eventId: undoable.eventId })
+        : null,
+  };
+  useShortcuts({ n: actions.next, s: actions.skip, d: actions.done, u: actions.undo });
 
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
@@ -244,17 +290,19 @@ function QueueView({
               <div className="mt-4 grid grid-cols-2 gap-3">
                 <Button
                   variant="secondary"
-                  disabled={busy}
-                  onClick={() => act(`/tokens/${called.id}/done`)}
+                  disabled={!actions.done}
+                  onClick={actions.done ?? undefined}
+                  aria-keyshortcuts="D"
                 >
-                  Done
+                  Done <Kbd>D</Kbd>
                 </Button>
                 <Button
                   variant="warning"
-                  disabled={busy}
-                  onClick={() => act(`/tokens/${called.id}/skip`)}
+                  disabled={!actions.skip}
+                  onClick={actions.skip ?? undefined}
+                  aria-keyshortcuts="S"
                 >
-                  Skip (no-show)
+                  Skip (no-show) <Kbd>S</Kbd>
                 </Button>
               </div>
             </>
@@ -267,12 +315,17 @@ function QueueView({
 
         <Button
           className="min-h-20 text-2xl"
-          disabled={busy || closed || paused}
-          onClick={() => act(`/queues/${snap.queueDayId}/next`)}
+          disabled={!actions.next}
+          onClick={actions.next ?? undefined}
+          aria-keyshortcuts="N"
         >
-          {paused
-            ? 'Paused — resume to call'
-            : `Call next${waiting.length ? ` (#${waiting[0]!.tokenNo})` : ''}`}
+          {paused ? (
+            'Paused — resume to call'
+          ) : (
+            <>
+              Call next{waiting.length ? ` (#${waiting[0]!.tokenNo})` : ''} <Kbd>N</Kbd>
+            </>
+          )}
         </Button>
 
         <div className="flex flex-wrap gap-3">
@@ -288,15 +341,13 @@ function QueueView({
           {isDesk && undoable && (
             <Button
               variant="secondary"
-              disabled={busy}
-              onClick={() => act(`/queues/${snap.queueDayId}/undo`, { eventId: undoable.eventId })}
+              disabled={!actions.undo}
+              onClick={actions.undo ?? undefined}
+              aria-keyshortcuts="U"
             >
-              Undo: {undoable.label}
+              Undo: {undoable.label} <Kbd>U</Kbd>
             </Button>
           )}
-          <Button variant="secondary" disabled={busy} onClick={onRefresh}>
-            Refresh
-          </Button>
           {isDesk && !closed && (
             <Button
               variant="danger"
@@ -316,7 +367,9 @@ function QueueView({
           )}
         </div>
 
-        {isDesk && !closed && <WalkInForm doctorId={snap.doctorId} onAdded={onWalkIn} />}
+        {isDesk && !closed && (
+          <WalkInForm doctorId={snap.doctorId} onAdded={onWalkIn} disabled={busy} />
+        )}
       </section>
 
       <section className="flex flex-col gap-4">
@@ -422,4 +475,39 @@ function useUndoable(undoable: StaffQueueSnapshot['undoable']) {
     return () => clearTimeout(t);
   }, [undoable]);
   return undoable && expired !== undoable.eventId ? undoable : null;
+}
+
+/** Small key hint inside a button. */
+function Kbd({ children }: { children: ReactNode }) {
+  return (
+    <kbd className="ml-1 rounded border border-current/40 px-1.5 font-mono text-base opacity-80">
+      {children}
+    </kbd>
+  );
+}
+
+/**
+ * Single-key shortcuts (D-25). A key runs its action only when the action is allowed right now
+ * (null = its button is hidden or disabled). Ignored while typing in a field, with Ctrl/Alt/Cmd,
+ * and on key repeat. Either case.
+ */
+function useShortcuts(map: Record<string, (() => unknown) | null>) {
+  const onKey = useEffectEvent((e: KeyboardEvent) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    const target = e.target instanceof Element ? e.target : null;
+    if (
+      target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')
+    ) {
+      return;
+    }
+    const run = map[e.key.toLowerCase()];
+    if (!run) return;
+    e.preventDefault();
+    void run();
+  });
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => onKey(e);
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, []);
 }

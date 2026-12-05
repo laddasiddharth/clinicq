@@ -10,9 +10,12 @@ import { type FieldErrors, fieldErrors } from '@/lib/forms';
 export function WalkInForm({
   doctorId,
   onAdded,
+  disabled = false,
 }: {
   doctorId: string;
   onAdded: (snapshot: StaffQueueSnapshot) => void;
+  /** Offline (D-22): no new walk-ins until the connection is back. */
+  disabled?: boolean;
 }) {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -23,7 +26,7 @@ export function WalkInForm({
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (submitting) return;
+    if (submitting || disabled) return;
     const input = { patientName: name, patientPhone: phone.trim() || undefined, isPriority };
     const parsed = WalkInInput.safeParse(input);
     if (!parsed.success) {
@@ -93,7 +96,7 @@ export function WalkInForm({
         <span>Priority (emergency — goes next)</span>
       </label>
       {result && <Alert tone={result.tone}>{result.text}</Alert>}
-      <Button type="submit" disabled={submitting}>
+      <Button type="submit" disabled={submitting || disabled}>
         {submitting ? 'Adding…' : 'Add to queue'}
       </Button>
     </form>
