@@ -14,7 +14,7 @@ const VAR = '{#var#}';
 export const ALMOST_TURN_TEMPLATE = `Token ${VAR}, ${VAR}: almost your turn. Please come near the room. ${VAR}`;
 
 /** Vars: 6-digit code. */
-export const OTP_TEMPLATE = `${VAR} is your ClinicQ code to take a token. Valid for 5 minutes. Do not share it.`;
+export const OTP_TEMPLATE = `${VAR} is your ClinicQ verification code. Valid for 5 minutes. Do not share it.`;
 
 /** Put `values` into the template's placeholders, in order. Throws on a count mismatch. */
 export function fillTemplate(template: string, values: string[]): string {

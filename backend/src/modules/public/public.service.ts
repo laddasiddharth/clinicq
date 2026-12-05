@@ -2,13 +2,15 @@
  * Read-only views for patients (no login). Nothing here may expose another patient's name or
  * phone (CLAUDE.md rule 7): the clinic page has counts only, a token view has its own name only.
  */
-import type {
-  PublicClinicResponse,
-  PublicDisplayResponse,
-  PublicDoctor,
-  QueueStatus,
-  TokenStatus,
-  TokenView,
+import {
+  ACTIVE_TOKEN_STATUSES,
+  type FindTokensResponse,
+  type PublicClinicResponse,
+  type PublicDisplayResponse,
+  type PublicDoctor,
+  type QueueStatus,
+  type TokenStatus,
+  type TokenView,
 } from '@clinicq/shared';
 import { prisma } from '../../db/prisma';
 import { notFound } from '../../lib/errors';
@@ -191,4 +193,34 @@ export function tokenMessage(m: MessageInput): string | null {
       }
       return m.peopleAhead === 0 ? "You're next." : null;
   }
+}
+
+/**
+ * "Find my token" (Phase 3.4, D-33): today's active tokens (WAITING, CALLED, SKIPPED) for a
+ * verified phone in one clinic, across its doctors, oldest first. The caller proves the phone
+ * with an OTP ticket; this only reads.
+ */
+export async function findTokensForPhone(
+  slug: string,
+  phone: string,
+  now: Date = new Date(),
+): Promise<FindTokensResponse> {
+  const clinic = await prisma.clinic.findUnique({
+    where: { slug },
+    select: { id: true, timezone: true },
+  });
+  if (!clinic) throw notFound('Clinic');
+
+  const rows = await prisma.token.findMany({
+    where: {
+      patientPhone: phone,
+      status: { in: [...ACTIVE_TOKEN_STATUSES] },
+      queueDay: { date: clinicToday(clinic.timezone, now), doctor: { clinicId: clinic.id } },
+    },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true },
+  });
+  // At most 3 per phone per clinic per day (D-03): one view each is fine.
+  const tokens = await Promise.all(rows.map((r) => getTokenView(r.id, now)));
+  return { tokens };
 }

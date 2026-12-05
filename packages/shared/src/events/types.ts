@@ -63,6 +63,11 @@ export interface TokenView {
   message: string | null;
 }
 
+/** POST /public/clinics/:slug/find-tokens: today's active tokens for the verified phone. */
+export interface FindTokensResponse {
+  tokens: TokenView[];
+}
+
 /** GET /doctors (staff). */
 export interface StaffDoctor {
   id: string;

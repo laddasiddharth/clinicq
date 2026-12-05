@@ -62,6 +62,7 @@ export function CodeStep({
   onVerified,
   onBack,
   busyText,
+  submitText = 'Verify and get my token',
 }: {
   request: CodeRequest;
   onResent: (r: CodeRequest) => void;
@@ -69,6 +70,7 @@ export function CodeStep({
   onBack: () => void;
   /** Shown on the button while the token is being taken after a good code. */
   busyText: string;
+  submitText?: string;
 }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -144,7 +146,7 @@ export function CodeStep({
       {notice && <Alert tone="info">{notice}</Alert>}
 
       <Button type="submit" disabled={busy || code.length !== OTP_CODE_LENGTH}>
-        {busy ? busyText : 'Verify and get my token'}
+        {busy ? busyText : submitText}
       </Button>
 
       <div className="flex flex-wrap items-center justify-between gap-2">

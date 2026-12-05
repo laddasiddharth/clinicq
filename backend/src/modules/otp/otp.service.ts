@@ -145,13 +145,16 @@ export async function checkOtpTicket(
     }
     return { phoneVerified: false };
   }
-  const verified = await verifyOtpTicket(ticket);
-  if (verified !== phone) {
-    throw new AppError(
-      'OTP_INVALID',
-      401,
-      'Your number verification has expired. Please verify it again.',
-    );
-  }
+  if ((await verifiedPhone(ticket)) !== phone) throw ticketInvalid();
   return { phoneVerified: true };
+}
+
+const ticketInvalid = () =>
+  new AppError('OTP_INVALID', 401, 'Your number verification has expired. Please verify it again.');
+
+/** The phone an OTP ticket proves, or 401 OTP_INVALID. */
+export async function verifiedPhone(ticket: string): Promise<string> {
+  const phone = await verifyOtpTicket(ticket);
+  if (!phone) throw ticketInvalid();
+  return phone;
 }

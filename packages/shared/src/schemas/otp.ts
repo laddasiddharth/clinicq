@@ -34,3 +34,7 @@ export interface OtpVerifyResponse {
 /** `details.reason` of a 400 OTP_INVALID from /public/otp/verify. */
 export type OtpInvalidReason =
   'NOT_FOUND' | 'WRONG_CODE' | 'EXPIRED' | 'USED' | 'TOO_MANY_ATTEMPTS';
+
+/** POST /public/clinics/:slug/find-tokens — "Find my token" (Phase 3.4, D-33). */
+export const FindTokensInput = z.object({ otpTicket: z.string().min(1) });
+export type FindTokensInput = z.infer<typeof FindTokensInput>;

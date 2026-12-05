@@ -60,7 +60,7 @@ interface TokenView {                    // GET /public/tokens/:id
 | GET | `/public/clinics/:slug/display` | — | **PublicDisplayResponse** `{ clinic: {name, slug}, doctors: [{ id, name, snapshot: PublicQueueSnapshot \| null }] }` — every active doctor by name; `snapshot` null until today's queue exists; never creates queue days (D-26). 404 unknown slug | 2 |
 | POST | `/public/otp/send` | **OtpSendInput** `{ phone }` | 202 **OtpSendResponse** `{ requestId, expiresInSec: 300, resendAfterSec: 30 }`. 429 `RATE_LIMITED` after 3 per phone or 10 per IP per hour (DB counts, D-12); 503 `OTP_SEND_FAILED` (not counted, D-32); 400 invalid phone | 3 |
 | POST | `/public/otp/verify` | **OtpVerifyInput** `{ requestId, code }` | 200 **OtpVerifyResponse** `{ otpTicket, expiresInSec: 600 }` (JWT, issuer `clinicq-otp`, `{phone}`). 400 `OTP_INVALID` with `details.reason` NOT_FOUND / WRONG_CODE (+ `attemptsLeft`) / EXPIRED / USED / TOO_MANY_ATTEMPTS (5 tries) | 3 |
-| POST | `/public/clinics/:slug/find-tokens` | `{ otpTicket }` | `{ tokens: TokenView[] }` | 3 |
+| POST | `/public/clinics/:slug/find-tokens` | **FindTokensInput** `{ otpTicket }` | 200 **FindTokensResponse** `{ tokens: TokenView[] }`: today's WAITING / CALLED / SKIPPED tokens for the ticket's phone at this clinic, oldest first (may be empty). Always needs a ticket, whatever REQUIRE_OTP says (D-33). 401 `OTP_INVALID`; 400 no ticket; 404 unknown slug | 3 |
 
 ## Staff (cookie auth; all scoped to `req.staff.clinicId`)
 

@@ -1,5 +1,7 @@
 import {
   CreateTokenInput,
+  FindTokensInput,
+  type FindTokensResponse,
   type IssueTokenResponse,
   type PublicClinicResponse,
   type PublicDisplayResponse,
@@ -11,9 +13,9 @@ import { notFound } from '../../lib/errors';
 import { createRateLimiter, type RateLimitOptions } from '../../middleware/rateLimit';
 import { routeParam } from '../../lib/params';
 import { cancelTokenByPatient, issueToken } from '../tokens/tokens.service';
-import { getDisplay, getPublicClinic, getTokenView } from './public.service';
+import { findTokensForPhone, getDisplay, getPublicClinic, getTokenView } from './public.service';
 import { afterQueueChange } from '../queues/queues.after';
-import { checkOtpTicket } from '../otp/otp.service';
+import { checkOtpTicket, verifiedPhone } from '../otp/otp.service';
 import { createOtpRouter } from '../otp/otp.routes';
 
 const TokenId = z.uuid();
@@ -57,6 +59,14 @@ export function createPublicRouter(
       ...(await getPublicClinic(routeParam(req, 'slug'))),
       otpRequired: requireOtp,
     };
+    res.json(body);
+  });
+
+  // "Find my token" (3.4): always needs a verified phone, even when OTP is optional (D-33).
+  router.post('/clinics/:slug/find-tokens', async (req, res) => {
+    const { otpTicket } = FindTokensInput.parse(req.body);
+    const phone = await verifiedPhone(otpTicket);
+    const body: FindTokensResponse = await findTokensForPhone(routeParam(req, 'slug'), phone);
     res.json(body);
   });
 
