@@ -59,6 +59,10 @@ export function TakeTokenForm({ doctors }: { doctors: PublicDoctor[] }) {
         body: { patientName: name, patientPhone: phone },
       });
       router.push(`/t/${res.token.id}`);
+      // cacheComponents keeps this page alive (Activity); Back would show it still "submitting".
+      setName('');
+      setPhone('');
+      setSubmitting(false);
     } catch (err) {
       setFormError(
         err instanceof ApiError ? err.message : 'Something went wrong. Please try again.',

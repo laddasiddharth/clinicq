@@ -29,6 +29,10 @@ export function LoginForm() {
     try {
       await api<AuthResponse>('/auth/login', { method: 'POST', body: parsed.data });
       router.replace('/panel');
+      // cacheComponents keeps this page alive (Activity); after logout it would come back
+      // still "submitting" with the password filled in.
+      setPassword('');
+      setSubmitting(false);
     } catch (err) {
       setFormError(err instanceof ApiError ? err.message : 'Could not log in. Try again.');
       setSubmitting(false);
