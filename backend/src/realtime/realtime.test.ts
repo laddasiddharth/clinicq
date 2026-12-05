@@ -182,6 +182,18 @@ describeDb('realtime', () => {
     expect((await update).queueDayId).toBe(queueDayId);
   });
 
+  it('a patient cancel broadcasts to the public room', async () => {
+    const { doctor, queueDayId } = await setup();
+    await takeToken(doctor.id, 1);
+    const tokenId = (await prisma.token.findFirstOrThrow()).id;
+    const patient = await client();
+    expect(await join(patient, { room: 'queue', queueDayId })).toEqual({ ok: true });
+
+    const update = next(patient, 'queue:updated', (p) => p.waitingCount === 0);
+    expect((await request(app).delete(`/public/tokens/${tokenId}`)).status).toBe(200);
+    expect((await update).queueDayId).toBe(queueDayId);
+  });
+
   it('a walk-in broadcasts to the staff room', async () => {
     const { doctor, cookie, staff, queueDayId } = await setup();
     const desk = await client(cookie);

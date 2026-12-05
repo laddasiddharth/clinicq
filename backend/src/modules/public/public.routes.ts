@@ -10,7 +10,7 @@ import { notFound } from '../../lib/errors';
 import { createRateLimiter, type RateLimitOptions } from '../../middleware/rateLimit';
 import { routeParam } from '../../lib/params';
 import { publishQueue } from '../../realtime/broadcast';
-import { issueToken } from '../tokens/tokens.service';
+import { cancelTokenByPatient, issueToken } from '../tokens/tokens.service';
 import { getPublicClinic, getTokenView } from './public.service';
 
 const TokenId = z.uuid();
@@ -52,6 +52,16 @@ export function createPublicRouter(rateLimits: RateLimitOptions = {}) {
   router.get('/tokens/:id', async (req, res) => {
     const id = TokenId.safeParse(routeParam(req, 'id'));
     if (!id.success) throw notFound('Token');
+    const body: TokenView = await getTokenView(id.data);
+    res.json(body);
+  });
+
+  // Patient cancels their own token (F10, D-23). Same credential as reading it: the UUID.
+  router.delete('/tokens/:id', async (req, res) => {
+    const id = TokenId.safeParse(routeParam(req, 'id'));
+    if (!id.success) throw notFound('Token');
+    const { queueDayId, changed } = await cancelTokenByPatient(id.data);
+    if (changed) publishQueue(queueDayId); // after commit (D-20)
     const body: TokenView = await getTokenView(id.data);
     res.json(body);
   });

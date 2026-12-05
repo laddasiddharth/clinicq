@@ -216,3 +216,63 @@ function outsideHours(doctorName: string, check: Exclude<HoursCheck, { ok: true 
       );
   }
 }
+
+/**
+ * Patient cancels their own token (F10, D-23). The token's UUID is the only credential (D-09).
+ *
+ * Takes the queue row lock like every queue change, but no `expectedVersion`: the patient
+ * isn't running the queue. WAITING / SKIPPED → CANCELLED (+ event, version + 1); already
+ * CANCELLED → nothing changes; CALLED / DONE → 409 INVALID_STATE.
+ */
+export async function cancelTokenByPatient(
+  tokenId: string,
+  now: Date = new Date(),
+): Promise<{ queueDayId: string; changed: boolean }> {
+  return prisma.$transaction(async (tx) => {
+    const found = await tx.token.findUnique({
+      where: { id: tokenId },
+      select: { queueDayId: true },
+    });
+    if (!found) throw notFound('Token');
+    const { queueDayId } = found;
+
+    await tx.$queryRaw`SELECT id FROM queue_days WHERE id = ${queueDayId} FOR UPDATE`;
+    // Re-read under the lock: a staff action may have changed it meanwhile.
+    const token = await tx.token.findUniqueOrThrow({
+      where: { id: tokenId },
+      select: { status: true },
+    });
+
+    if (token.status === 'CANCELLED') return { queueDayId, changed: false };
+    if (token.status !== 'WAITING' && token.status !== 'SKIPPED') {
+      throw new AppError(
+        'INVALID_STATE',
+        409,
+        token.status === 'CALLED'
+          ? 'You are being called. Please speak to the reception desk.'
+          : 'This token is already done.',
+      );
+    }
+
+    const [queue] = await tx.$queryRaw<{ version: number }[]>`
+      UPDATE queue_days SET version = version + 1 WHERE id = ${queueDayId} RETURNING version`;
+    await tx.token.update({
+      where: { id: tokenId },
+      data: { status: 'CANCELLED', cancelledAt: now },
+    });
+    await tx.event.create({
+      data: {
+        tokenId,
+        queueDayId,
+        type: 'CANCELLED',
+        fromStatus: token.status,
+        toStatus: 'CANCELLED',
+        queueVersion: queue!.version,
+        meta: { action: 'PATIENT_CANCEL' },
+        actorStaffId: null,
+        at: now,
+      },
+    });
+    return { queueDayId, changed: true };
+  });
+}

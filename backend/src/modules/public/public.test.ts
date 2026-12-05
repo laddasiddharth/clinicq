@@ -222,3 +222,127 @@ describeDb('public reads', () => {
     }
   });
 });
+
+describeDb('patient cancel (F10, D-23)', () => {
+  const app = createApp({ rateLimits: { enabled: false } });
+
+  beforeEach(resetDb);
+  afterAll(() => prisma.$disconnect());
+
+  async function setup(n: number) {
+    const clinic = await createClinic('Sunrise Clinic');
+    const doctor = await createDoctor(clinic.id, 'Dr. Rao', { alwaysOpen: true });
+    const ids: string[] = [];
+    for (let i = 1; i <= n; i++) {
+      const res = await request(app)
+        .post(`/public/doctors/${doctor.id}/tokens`)
+        .send({ patientName: `Patient ${i}`, patientPhone: phone(i) });
+      expect(res.status).toBe(201);
+      ids.push(res.body.token.id);
+    }
+    const desk = await loginAs(app, (await createStaff(clinic.id, 'RECEPTIONIST')).email);
+    return { doctor, ids, desk };
+  }
+
+  async function act(desk: request.Agent, path: string) {
+    const queue = await prisma.queueDay.findFirstOrThrow();
+    const res = await desk.post(path).send({ expectedVersion: queue.version });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return res.body as StaffQueueSnapshot;
+  }
+
+  const cancel = (id: string) => request(app).delete(`/public/tokens/${id}`);
+  const cancelEvents = (tokenId: string) =>
+    prisma.event.findMany({ where: { tokenId, type: 'CANCELLED' } });
+
+  it('WAITING → CANCELLED: returns the token view, writes one event, bumps the version', async () => {
+    const { ids } = await setup(3);
+    const before = await prisma.queueDay.findFirstOrThrow();
+
+    const res = await cancel(ids[1]!);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const v = res.body as TokenView;
+    expect(v).toMatchObject({ id: ids[1], status: 'CANCELLED', estimate: null });
+    expect(v.message).toBe('This token was cancelled.');
+
+    const token = await prisma.token.findUniqueOrThrow({ where: { id: ids[1]! } });
+    expect(token.cancelledAt).not.toBeNull();
+    const events = await cancelEvents(ids[1]!);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      fromStatus: 'WAITING',
+      toStatus: 'CANCELLED',
+      actorStaffId: null,
+      queueVersion: before.version + 1,
+    });
+    expect((await prisma.queueDay.findFirstOrThrow()).version).toBe(before.version + 1);
+
+    // The token behind it moves up.
+    const third = (await request(app).get(`/public/tokens/${ids[2]}`)).body as TokenView;
+    expect(third.peopleAhead).toBe(1);
+  });
+
+  it('SKIPPED → CANCELLED', async () => {
+    const { ids, desk } = await setup(2);
+    const queueDayId = (await prisma.queueDay.findFirstOrThrow()).id;
+    await act(desk, `/queues/${queueDayId}/next`);
+    await act(desk, `/tokens/${ids[0]}/skip`);
+
+    const res = await cancel(ids[0]!);
+    expect(res.status).toBe(200);
+    expect((await cancelEvents(ids[0]!))[0]).toMatchObject({ fromStatus: 'SKIPPED' });
+  });
+
+  it('cancelling twice → 200 both times, one event, one version bump', async () => {
+    const { ids } = await setup(1);
+    const before = await prisma.queueDay.findFirstOrThrow();
+    expect((await cancel(ids[0]!)).status).toBe(200);
+    const again = await cancel(ids[0]!);
+    expect(again.status).toBe(200);
+    expect((again.body as TokenView).status).toBe('CANCELLED');
+    expect(await cancelEvents(ids[0]!)).toHaveLength(1);
+    expect((await prisma.queueDay.findFirstOrThrow()).version).toBe(before.version + 1);
+  });
+
+  it('20 parallel cancels of one token → one event', async () => {
+    const { ids } = await setup(1);
+    const responses = await Promise.all(Array.from({ length: 20 }, () => cancel(ids[0]!)));
+    expect(responses.every((r) => r.status === 200)).toBe(true);
+    expect(await cancelEvents(ids[0]!)).toHaveLength(1);
+  });
+
+  it('CALLED or DONE → 409 INVALID_STATE', async () => {
+    const { ids, desk } = await setup(2);
+    const queueDayId = (await prisma.queueDay.findFirstOrThrow()).id;
+    await act(desk, `/queues/${queueDayId}/next`); // #1 CALLED
+
+    const called = await cancel(ids[0]!);
+    expect(called.status).toBe(409);
+    expect(called.body.error.code).toBe('INVALID_STATE');
+
+    await act(desk, `/tokens/${ids[0]}/done`);
+    const done = await cancel(ids[0]!);
+    expect(done.status).toBe(409);
+    expect(done.body.error.code).toBe('INVALID_STATE');
+    expect(await cancelEvents(ids[0]!)).toHaveLength(0);
+  });
+
+  it('a patient cancel ends the staff Undo window (D-23)', async () => {
+    const { ids, desk } = await setup(3);
+    const queueDayId = (await prisma.queueDay.findFirstOrThrow()).id;
+    const snap = await act(desk, `/queues/${queueDayId}/next`);
+    expect(snap.undoable).not.toBeNull();
+
+    expect((await cancel(ids[2]!)).status).toBe(200);
+    const after = await desk.get(`/doctors/${snap.doctorId}/today`);
+    expect((after.body as StaffQueueSnapshot).undoable).toBeNull();
+  });
+
+  it('unknown or malformed id → 404', async () => {
+    for (const id of ['00000000-0000-4000-8000-000000000000', 'not-a-uuid']) {
+      const res = await cancel(id);
+      expect(res.status).toBe(404);
+      expect(res.body.error.code).toBe('NOT_FOUND');
+    }
+  });
+});

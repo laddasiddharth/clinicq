@@ -2,10 +2,12 @@
 
 import type { TokenView } from '@clinicq/shared';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ConnectionBanner } from '@/components/ConnectionBanner';
 import { Alert, Button } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { formatTime, formatWait, people } from '@/lib/format';
+import { useQueueRoom } from '@/lib/socket';
 
 const STATUS_LABEL: Record<TokenView['status'], string> = {
   WAITING: 'Waiting',
@@ -15,34 +17,95 @@ const STATUS_LABEL: Record<TokenView['status'], string> = {
   CANCELLED: 'Cancelled',
 };
 
+/** Statuses that can still change, so the page keeps listening. */
+const LIVE: ReadonlySet<TokenView['status']> = new Set(['WAITING', 'CALLED', 'SKIPPED']);
+const CANCELLABLE: ReadonlySet<TokenView['status']> = new Set(['WAITING', 'SKIPPED']);
+
 /**
- * The live part of the token page. Phase 1: a Refresh button. Phase 2 adds the socket here.
- * Tip for the patient: keep this page open, or bookmark it, to come back to it.
+ * The live part of the token page (Phase 2.3). The server renders the first `TokenView`;
+ * this keeps it current: every `queue:updated` on the public room is a hint to re-fetch
+ * `/public/tokens/:id`, so "people ahead" and the wait stay computed on the server.
  */
 export function TokenStatus({ initial }: { initial: TokenView }) {
   const [token, setToken] = useState(initial);
   const [updatedAt, setUpdatedAt] = useState(() => new Date().toISOString());
-  const [loading, setLoading] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function refresh() {
-    setLoading(true);
+  // One fetch at a time; updates that arrive meanwhile cause exactly one more.
+  const inFlight = useRef(false);
+  const again = useRef(false);
+  const refetch = useCallback(async () => {
+    if (inFlight.current) {
+      again.current = true;
+      return;
+    }
+    inFlight.current = true;
+    try {
+      do {
+        again.current = false;
+        const next = await api<TokenView>(`/public/tokens/${initial.id}`);
+        setToken(next);
+        setUpdatedAt(new Date().toISOString());
+      } while (again.current);
+    } catch {
+      // Keep showing the last known state; the connection banner explains outages.
+    } finally {
+      inFlight.current = false;
+    }
+  }, [initial.id]);
+
+  const live = LIVE.has(token.status);
+  const { connectionState } = useQueueRoom(
+    live ? token.queue.queueDayId : null,
+    'queue',
+    () => void refetch(),
+    { onResync: () => void refetch(), version: token.queue.version },
+  );
+
+  // Phones kill background sockets: catch up when the tab is shown again.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refetch();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [refetch]);
+
+  // Buzz once when the token turns CALLED (not when the page opens on an already-called token).
+  const prevStatus = useRef(initial.status);
+  useEffect(() => {
+    if (token.status === 'CALLED' && prevStatus.current !== 'CALLED') {
+      navigator.vibrate?.([300, 150, 300, 150, 300]);
+    }
+    prevStatus.current = token.status;
+  }, [token.status]);
+
+  async function cancel() {
+    setCancelling(true);
     setError(null);
     try {
-      setToken(await api<TokenView>(`/public/tokens/${token.id}`));
+      setToken(await api<TokenView>(`/public/tokens/${token.id}`, { method: 'DELETE' }));
       setUpdatedAt(new Date().toISOString());
+      setConfirming(false);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not refresh. Try again.');
+      setError(err instanceof ApiError ? err.message : 'Could not cancel. Try again.');
+      void refetch();
     } finally {
-      setLoading(false);
+      setCancelling(false);
     }
   }
 
-  const yourTurn = token.status === 'CALLED';
+  if (token.status === 'CALLED') return <YourTurn token={token} />;
+
   const waiting = token.status === 'WAITING';
+  const next = waiting && token.peopleAhead === 0;
 
   return (
     <div className="flex flex-col gap-5">
+      {live && <ConnectionBanner state={connectionState} />}
+
       <header>
         <p className="text-slate-600">
           {token.clinic.name} · {token.doctor.name}
@@ -53,7 +116,7 @@ export function TokenStatus({ initial }: { initial: TokenView }) {
       <section
         aria-label="Your token"
         className={`flex flex-col items-center gap-1 rounded-2xl p-6 text-center ${
-          yourTurn ? 'bg-teal-700 text-white' : 'bg-slate-100'
+          next ? 'bg-amber-100' : 'bg-slate-100'
         }`}
       >
         <p className="text-lg font-medium">Your token</p>
@@ -68,7 +131,11 @@ export function TokenStatus({ initial }: { initial: TokenView }) {
         <p
           role="status"
           className={`rounded-xl p-4 text-center text-xl font-semibold ${
-            yourTurn ? 'bg-teal-50 text-teal-900' : 'bg-amber-50 text-amber-900'
+            token.status === 'DONE'
+              ? 'bg-teal-50 text-teal-900'
+              : token.status === 'SKIPPED' || token.status === 'CANCELLED'
+                ? 'bg-rose-50 text-rose-900'
+                : 'bg-amber-50 text-amber-900'
           }`}
         >
           {token.message}
@@ -100,15 +167,49 @@ export function TokenStatus({ initial }: { initial: TokenView }) {
 
       {error && <Alert>{error}</Alert>}
 
-      <Button onClick={refresh} disabled={loading}>
-        {loading ? 'Refreshing…' : 'Refresh'}
-      </Button>
+      {CANCELLABLE.has(token.status) &&
+        (confirming ? (
+          <div className="flex flex-col gap-3 rounded-xl border border-rose-200 p-4">
+            <p className="text-lg font-semibold">Cancel token {token.tokenNo}?</p>
+            <p>You will lose your place in the queue. This can&apos;t be undone.</p>
+            <Button variant="danger" onClick={cancel} disabled={cancelling}>
+              {cancelling ? 'Cancelling…' : 'Yes, cancel my token'}
+            </Button>
+            <Button variant="secondary" onClick={() => setConfirming(false)} disabled={cancelling}>
+              Keep my token
+            </Button>
+          </div>
+        ) : (
+          <Button variant="secondary" onClick={() => setConfirming(true)}>
+            Cancel my token
+          </Button>
+        ))}
+
       <p className="text-center text-base text-slate-500" suppressHydrationWarning>
-        Updated {formatTime(updatedAt)}. Keep this page open to check your place.
+        {live
+          ? `Updated ${formatTime(updatedAt)}. This page updates by itself — keep it open.`
+          : `Updated ${formatTime(updatedAt)}.`}
       </p>
       <Link href={`/c/${token.clinic.slug}`} className="text-center text-teal-800 underline">
         Back to {token.clinic.name}
       </Link>
     </div>
+  );
+}
+
+/** Full-screen "go in now" view: readable from arm's length, hard to miss. */
+function YourTurn({ token }: { token: TokenView }) {
+  return (
+    <section
+      role="alert"
+      aria-label="It's your turn"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-teal-700 p-6 text-center text-white"
+    >
+      <p className="text-3xl font-bold">It&apos;s your turn</p>
+      <p className="text-9xl font-bold leading-none tabular-nums">{token.tokenNo}</p>
+      <p className="text-2xl">{token.doctor.name}</p>
+      {token.message && <p className="text-xl">{token.message}</p>}
+      <p className="text-lg text-teal-100">{token.clinic.name}</p>
+    </section>
   );
 }
