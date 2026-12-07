@@ -20,6 +20,7 @@ export type ErrorCode =
   | 'SLUG_TAKEN'
   | 'EMAIL_TAKEN'
   | 'DOCTOR_LINKED'
+  | 'DB_UNAVAILABLE'
   | 'INTERNAL';
 
 /** Throw this from services; the error middleware turns it into `{ error: { code, message } }`. */

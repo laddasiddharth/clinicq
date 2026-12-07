@@ -4,6 +4,8 @@ import express from 'express';
 import helmet from 'helmet';
 import { pinoHttp } from 'pino-http';
 import { env } from './config/env';
+import { prisma } from './db/prisma';
+import { AppError } from './lib/errors';
 import { logger } from './lib/logger';
 import { errorHandler, notFoundHandler } from './middleware/error';
 import type { RateLimitOptions } from './middleware/rateLimit';
@@ -21,10 +23,21 @@ export interface AppOptions {
   rateLimits?: RateLimitOptions;
   /** Override REQUIRE_OTP (tests of both modes). */
   requireOtp?: boolean;
+  /** Database ping for `/health/db` (tests pass a fake). Default: `SELECT 1`. */
+  dbPing?: () => Promise<unknown>;
+  /** `/health/db` answers 503 when the ping takes longer than this (D-42). */
+  dbPingTimeoutMs?: number;
 }
 
+const defaultDbPing = () => prisma.$queryRaw`SELECT 1`;
+
 /** Builds the Express app without listening, so tests can use it with Supertest. */
-export function createApp({ rateLimits = {}, requireOtp = env.REQUIRE_OTP }: AppOptions = {}) {
+export function createApp({
+  rateLimits = {},
+  requireOtp = env.REQUIRE_OTP,
+  dbPing = defaultDbPing,
+  dbPingTimeoutMs = 2000,
+}: AppOptions = {}) {
   const app = express();
 
   app.set('trust proxy', 1); // behind Render / Vercel rewrites: real client IP for rate limits
@@ -33,10 +46,32 @@ export function createApp({ rateLimits = {}, requireOtp = env.REQUIRE_OTP }: App
   app.use(cors({ origin: env.WEB_ORIGIN, credentials: true }));
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
-  app.use(pinoHttp({ logger, autoLogging: { ignore: (req) => req.url === '/health' } }));
+  app.use(
+    pinoHttp({ logger, autoLogging: { ignore: (req) => req.url?.startsWith('/health') ?? false } }),
+  );
 
+  // D-42: /health = process is up (Render's health check, never touches the DB, so a short
+  // database outage doesn't restart a healthy instance). /health/db = the uptime monitor's check.
   app.get('/health', (_req, res) => {
     res.json({ ok: true });
+  });
+  app.get('/health/db', async (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      await Promise.race([
+        dbPing(),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error('timeout')), dbPingTimeoutMs);
+        }),
+      ]);
+    } catch (err) {
+      logger.warn({ err }, 'health: database ping failed');
+      throw new AppError('DB_UNAVAILABLE', 503, 'Database is not reachable');
+    } finally {
+      clearTimeout(timer);
+    }
+    res.json({ ok: true, db: 'up' });
   });
 
   app.use('/auth', createAuthRouter(rateLimits));

@@ -1,0 +1,54 @@
+# Render Blueprint — ClinicQ backend (Phase 5.1). Steps and env notes: docs/DEPLOY.md.
+# Render dashboard → New → Blueprint → pick this repo. Secrets (sync: false) are asked for on
+# first sync; generateValue ones are created by Render and never leave it.
+services:
+  - type: web
+    name: clinicq-api
+    runtime: node
+    region: singapore # closest Render region to India
+    plan: starter # free sleeps when idle (cold start ~1 min); see 5.1 "cold starts"
+    branch: main
+    autoDeploy: true
+    # Repo root: npm workspaces need the root package-lock. --include=dev because NODE_ENV is
+    # production at build time too, and tsup / the prisma CLI are dev dependencies.
+    buildCommand: npm ci --include=dev && npm -w backend run build
+    preDeployCommand: npm -w backend run db:deploy
+    startCommand: npm -w backend start
+    healthCheckPath: /health # process only; /health/db is for the uptime monitor (D-42)
+    buildFilter:
+      paths:
+        - backend/**
+        - packages/shared/**
+        - package.json
+        - package-lock.json
+        - render.yaml
+    envVars:
+      - key: NODE_VERSION
+        value: '24'
+      - key: NODE_ENV
+        value: production
+      # Web app origin (Vercel), for CORS and links in messages / the QR poster.
+      - key: WEB_ORIGIN
+        sync: false
+      - key: WEB_URL
+        sync: false
+      # Neon: pooled URL for the app, direct URL for migrations (pre-deploy).
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: OTP_PEPPER
+        generateValue: true
+      - key: OTP_TICKET_SECRET
+        generateValue: true
+      # Pilot without SMS (D-41): Telegram alerts, no phone codes.
+      - key: NOTIFIER
+        value: telegram
+      - key: REQUIRE_OTP
+        value: 'false'
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: JOBS_ENABLED
+        value: 'true'

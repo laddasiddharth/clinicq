@@ -42,6 +42,13 @@ interface TokenView {                    // GET /public/tokens/:id
 }
 ```
 
+## Health (no auth, D-42)
+
+| Method | Path | Response |
+|---|---|---|
+| GET | `/health` | 200 `{ ok: true }` — the process is up. Never touches the database. Render's health check |
+| GET | `/health/db` | 200 `{ ok: true, db: 'up' }` after `SELECT 1`; 503 `DB_UNAVAILABLE` when the ping fails or takes over 2 s (the cause is logged, not returned). `Cache-Control: no-store`. The uptime monitor's check |
+
 ## Auth
 
 `StaffProfile = { id, name, email, role, clinicId, clinicName, clinicSlug, doctorId }` (`packages/shared/src/schemas/auth.ts`).
