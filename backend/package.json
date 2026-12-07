@@ -16,7 +16,8 @@
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
     "db:reset": "prisma migrate reset",
-    "db:test:migrate": "node scripts/migrate-test.mjs"
+    "db:test:migrate": "node scripts/migrate-test.mjs",
+    "scaleout": "node scripts/scaleout.mjs"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
@@ -40,6 +41,7 @@
   "dependencies": {
     "@clinicq/shared": "*",
     "@prisma/client": "^6.19.3",
+    "@socket.io/redis-adapter": "^8.3.0",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
@@ -52,6 +54,8 @@
     "node-cron": "^4.6.0",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",
+    "rate-limit-redis": "^6.0.2",
+    "redis": "^6.4.0",
     "socket.io": "^4.8.4",
     "zod": "^4.6.7"
   }

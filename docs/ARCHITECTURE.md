@@ -19,7 +19,7 @@
  │  routes → services → prisma.$transaction → broadcast()       │
  │  notifications/ (Notifier: console → MSG91/Telegram)         │
  └──────────────────────────────────────────────────────────────┘
-          │                                  │ (Phase 4)
+          │                                  │ (optional, D-39)
           ▼                                  ▼
    Neon PostgreSQL (Prisma)         Upstash Redis — socket.io adapter,
                                     rate-limit store
@@ -87,7 +87,7 @@ paused → same numbers, flag `paused: true` (UI shows "Doctor on a short break"
 - Client emits only `join` / `leave` with a room key; the server validates (staff rooms need a staff identity from the handshake: a 60 s socket ticket, or the session cookie on same-site setups — D-21).
 - On `connect` (incl. reconnect) client re-fetches via REST; socket events are hints, REST is truth.
 - Snapshots carry `version`; clients ignore events with `version <` what they have.
-- Phase 4: `@socket.io/redis-adapter` so multiple server instances share rooms.
+- Several instances (D-39): with `REDIS_URL` set, `@socket.io/redis-adapter` shares rooms between them and rate limits share one Redis store. Without stickiness (Render) clients stay on WebSocket; only one instance polls Telegram (`TELEGRAM_POLLING`). `npm -w backend run scaleout` reproduces it locally.
 
 ## Auth
 

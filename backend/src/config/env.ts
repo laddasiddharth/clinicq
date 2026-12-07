@@ -31,6 +31,15 @@ export const EnvSchema = z
     OTP_TICKET_SECRET: optional(z.string()),
     NOTIFIER: z.enum(['console', 'telegram', 'msg91']).default('console'),
     TELEGRAM_BOT_TOKEN: optional(z.string()),
+    /** Long-poll the bot in this process (D-34). With several instances: true on exactly one (D-39). */
+    TELEGRAM_POLLING: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((v) => v === 'true'),
+    /** Scale-out (4.6, D-39): shared Socket.IO rooms and rate limits. Empty = one process. */
+    REDIS_URL: optional(
+      z.string().regex(/^rediss?:\/\//, 'REDIS_URL must start with redis:// or rediss://'),
+    ),
     /** Housekeeping jobs (4.5, D-38): close stale queues, retention. Off: `false`. */
     JOBS_ENABLED: z
       .enum(['true', 'false'])

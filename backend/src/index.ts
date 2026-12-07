@@ -4,17 +4,21 @@ import { env } from './config/env';
 import { prisma } from './db/prisma';
 import { startJobs } from './jobs/scheduler';
 import { logger } from './lib/logger';
+import { closeSharedRedis } from './lib/redis';
 import { startTelegramPolling } from './notifications/telegram.bot';
 import { attachRealtime } from './realtime/io';
 
 const app = createApp();
 const httpServer = createServer(app);
 
-const io = attachRealtime(httpServer);
+// Several instances (4.6, D-39): REDIS_URL shares socket rooms and rate limits between them.
+const io = attachRealtime(httpServer, { redisUrl: env.REDIS_URL });
+logger.info(env.REDIS_URL ? 'redis: shared rooms and rate limits' : 'redis: off (one process)');
 
-// Patients link Telegram alerts through the bot (3.5, D-34). Only one process may poll a bot.
+// Patients link Telegram alerts through the bot (3.5, D-34). Only one process may poll a bot:
+// with several instances, TELEGRAM_POLLING=false on all but one (D-39). Sending works anywhere.
 const telegram =
-  env.NOTIFIER === 'telegram' && env.TELEGRAM_BOT_TOKEN
+  env.NOTIFIER === 'telegram' && env.TELEGRAM_POLLING && env.TELEGRAM_BOT_TOKEN
     ? startTelegramPolling(env.TELEGRAM_BOT_TOKEN)
     : null;
 
@@ -28,6 +32,8 @@ httpServer.listen(env.PORT, () => {
 async function shutdown(signal: string) {
   logger.info(`${signal} received, shutting down`);
   io.close();
+  await io.redisAdapter?.close();
+  await closeSharedRedis();
   await stopJobs?.();
   await telegram?.stop();
   httpServer.close();

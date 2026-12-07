@@ -19,6 +19,7 @@ export function createClinicsRouter(rateLimits: RateLimitOptions = {}) {
 
   const registerLimiter = createRateLimiter(
     {
+      name: 'register',
       windowMs: 60 * 60 * 1000,
       limit: 5,
       message: 'Too many sign-ups from this network. Please try again in an hour.',

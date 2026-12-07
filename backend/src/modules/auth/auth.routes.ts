@@ -14,6 +14,7 @@ export function createAuthRouter(rateLimits: RateLimitOptions = {}) {
 
   const loginLimiter = createRateLimiter(
     {
+      name: 'login',
       windowMs: 15 * 60 * 1000,
       limit: 10,
       message: 'Too many login attempts. Please wait 15 minutes and try again.',

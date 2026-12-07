@@ -7,10 +7,12 @@
  */
 import type { Server as HttpServer } from 'node:http';
 import type { ClientToServerEvents, ServerToClientEvents } from '@clinicq/shared';
+import { createAdapter } from '@socket.io/redis-adapter';
 import { Server } from 'socket.io';
 import { env } from '../config/env';
 import { verifySocketTicket, verifyStaffToken } from '../lib/jwt';
 import { logger } from '../lib/logger';
+import { closeRedis, createRedis, type Redis } from '../lib/redis';
 import type { StaffContext } from '../middleware/scopeClinic';
 import { registerRoomHandlers } from './rooms';
 
@@ -50,11 +52,40 @@ export function readCookie(header: string | undefined, name: string): string | u
   return undefined;
 }
 
+export interface RedisAdapterHandle {
+  /** Resolves once both pub/sub connections are up (tests wait on it; the server doesn't). */
+  ready: Promise<void>;
+  close(): Promise<void>;
+}
+
+const whenReady = (client: Redis) =>
+  client.isReady ? Promise.resolve() : new Promise<void>((r) => client.once('ready', () => r()));
+
+/**
+ * Share rooms across instances through Redis pub/sub (4.6, D-39): an emit on one instance
+ * reaches sockets on all of them. Joins stay local; nothing else changes.
+ */
+export function attachRedisAdapter(io: RealtimeServer, url: string): RedisAdapterHandle {
+  const pub = createRedis(url, 'socket-pub');
+  const sub = createRedis(url, 'socket-sub');
+  io.adapter(createAdapter(pub, sub, { key: 'cq:io' }));
+  return {
+    ready: Promise.all([whenReady(pub), whenReady(sub)]).then(() => undefined),
+    async close() {
+      await Promise.all([closeRedis(pub), closeRedis(sub)]);
+    },
+  };
+}
+
 /** Attach Socket.IO to the HTTP server and make it the one `broadcast.ts` emits on. */
-export function attachRealtime(httpServer: HttpServer): RealtimeServer {
-  const io: RealtimeServer = new Server(httpServer, {
+export function attachRealtime(
+  httpServer: HttpServer,
+  { redisUrl }: { redisUrl?: string } = {},
+): RealtimeServer & { redisAdapter?: RedisAdapterHandle } {
+  const io: RealtimeServer & { redisAdapter?: RedisAdapterHandle } = new Server(httpServer, {
     cors: { origin: env.WEB_ORIGIN, credentials: true },
   });
+  if (redisUrl) io.redisAdapter = attachRedisAdapter(io, redisUrl);
 
   io.use(async (socket, next) => {
     const auth: unknown = socket.handshake.auth;

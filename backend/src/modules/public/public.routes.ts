@@ -30,6 +30,7 @@ export function createPublicRouter(
 
   const tokenLimiter = createRateLimiter(
     {
+      name: 'token',
       windowMs: 60 * 60 * 1000,
       limit: 10,
       message: 'Too many tokens from this network. Please ask at the reception desk.',
