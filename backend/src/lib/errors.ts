@@ -16,6 +16,8 @@ export type ErrorCode =
   | 'OTP_INVALID'
   | 'OTP_REQUIRED'
   | 'OTP_SEND_FAILED'
+  | 'SLUG_TAKEN'
+  | 'EMAIL_TAKEN'
   | 'INTERNAL';
 
 /** Throw this from services; the error middleware turns it into `{ error: { code, message } }`. */

@@ -4,6 +4,7 @@ const routes = [
   { href: '/c/demo-clinic', label: 'Take a token (patient)' },
   { href: '/t/example', label: 'My token (patient)' },
   { href: '/display/demo-clinic', label: 'Waiting-room display' },
+  { href: '/register', label: 'Register a clinic' },
   { href: '/login', label: 'Staff login' },
   { href: '/panel', label: 'Receptionist panel' },
   { href: '/doctor', label: 'Doctor view' },

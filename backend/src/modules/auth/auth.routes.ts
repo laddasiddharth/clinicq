@@ -2,11 +2,12 @@ import { type AuthResponse, LoginInput, type SocketTicketResponse } from '@clini
 import { Router } from 'express';
 import { env } from '../../config/env';
 import { unauthorized } from '../../lib/errors';
-import { SOCKET_TICKET_TTL_SECONDS, signSocketTicket, signStaffToken } from '../../lib/jwt';
+import { SOCKET_TICKET_TTL_SECONDS, signSocketTicket } from '../../lib/jwt';
 import { requireAuth, sessionCookieOptions } from '../../middleware/auth';
 import { createRateLimiter, type RateLimitOptions } from '../../middleware/rateLimit';
 import { staffOf } from '../../middleware/scopeClinic';
 import { getProfile, login } from './auth.service';
+import { startSession } from './session';
 
 export function createAuthRouter(rateLimits: RateLimitOptions = {}) {
   const router = Router();
@@ -23,13 +24,7 @@ export function createAuthRouter(rateLimits: RateLimitOptions = {}) {
   router.post('/login', loginLimiter, async (req, res) => {
     const { email, password } = LoginInput.parse(req.body);
     const staff = await login(email, password);
-    const token = await signStaffToken({
-      sub: staff.id,
-      clinicId: staff.clinicId,
-      role: staff.role,
-      doctorId: staff.doctorId,
-    });
-    res.cookie(env.COOKIE_NAME, token, sessionCookieOptions);
+    await startSession(res, staff);
     const body: AuthResponse = { staff };
     res.json(body);
   });

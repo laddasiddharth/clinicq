@@ -1,0 +1,45 @@
+import {
+  type ClinicMeResponse,
+  RegisterClinicInput,
+  type RegisterClinicResponse,
+} from '@clinicq/shared';
+import { Router } from 'express';
+import { AppError } from '../../lib/errors';
+import { requireAuth } from '../../middleware/auth';
+import { createRateLimiter, type RateLimitOptions } from '../../middleware/rateLimit';
+import { staffOf } from '../../middleware/scopeClinic';
+import { getProfile } from '../auth/auth.service';
+import { startSession } from '../auth/session';
+import { getMyClinic, registerClinic } from './clinics.service';
+
+/** Clinic signup (public) and the owner's own clinic. Mounted at /clinics. */
+export function createClinicsRouter(rateLimits: RateLimitOptions = {}) {
+  const router = Router();
+
+  const registerLimiter = createRateLimiter(
+    {
+      windowMs: 60 * 60 * 1000,
+      limit: 5,
+      message: 'Too many sign-ups from this network. Please try again in an hour.',
+    },
+    rateLimits,
+  );
+
+  // Public: create a clinic and its OWNER, then log the owner in (Phase 4.1, D-35).
+  router.post('/', registerLimiter, async (req, res) => {
+    const input = RegisterClinicInput.parse(req.body);
+    const staffId = await registerClinic(input);
+    const staff = await getProfile(staffId);
+    if (!staff) throw new AppError('INTERNAL', 500, 'Account was not created');
+    await startSession(res, staff);
+    const body: RegisterClinicResponse = { staff };
+    res.status(201).json(body);
+  });
+
+  router.get('/me', requireAuth, async (req, res) => {
+    const body: ClinicMeResponse = await getMyClinic(staffOf(req).clinicId);
+    res.json(body);
+  });
+
+  return router;
+}

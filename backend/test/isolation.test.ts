@@ -152,10 +152,12 @@ describeDb('tenant isolation', () => {
         'POST /queues/:queueDayId/undo',
         'POST /tokens/:id/done',
         'GET /auth/me',
+        'GET /clinics/me',
       ]),
     );
     // Public routes must not be mistaken for staff ones, and vice versa.
     expect(keys).not.toContain('POST /auth/login');
+    expect(keys).not.toContain('POST /clinics');
     expect(keys.some((k) => k.startsWith('GET /public/'))).toBe(false);
   });
 

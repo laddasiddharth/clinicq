@@ -9,11 +9,11 @@ interface Issue {
 
 export type FieldErrors = Partial<Record<string, string>>;
 
-/** First message per top-level field. */
+/** First message per field, keyed by its dotted path (`email`, `owner.email`). */
 export function fieldErrors(error: { issues: readonly Issue[] }): FieldErrors {
   const out: FieldErrors = {};
   for (const issue of error.issues) {
-    const key = String(issue.path[0] ?? '_');
+    const key = issue.path.length ? issue.path.map(String).join('.') : '_';
     out[key] ??= issue.message;
   }
   return out;

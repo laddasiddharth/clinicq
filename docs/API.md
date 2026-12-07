@@ -84,7 +84,8 @@ Queue action errors (all 409 unless noted): `STALE_STATE` (`details.snapshot` = 
 
 | Method | Path | Body | Notes |
 |---|---|---|---|
-| POST | `/clinics` | **RegisterClinicInput** `{ clinic: {name, slug?, address, phone}, owner: {name, email, password} }` | public; creates clinic + owner, logs in |
+| POST | `/clinics` | **RegisterClinicInput** `{ clinic: {name, slug?, address?, phone?}, owner: {name, email, password} }` (blank optional fields = not given) | public, 5/hour/IP; creates clinic + OWNER, logs in: 201 **RegisterClinicResponse** = `AuthResponse` + session cookie. 409 `SLUG_TAKEN` (a slug you chose is used), 409 `EMAIL_TAKEN`, 429 `RATE_LIMITED` (D-35) |
+| GET | `/clinics/me` | — | **ClinicMeResponse** `{ clinic: {id, name, slug, address, phone, timezone}, setup: {doctors, doctorsWithHours} }` (active doctors; feeds the /admin checklist). Any staff role |
 | PATCH | `/clinics/me` | **UpdateClinicInput** | |
 | POST/PATCH/DELETE | `/doctors`, `/doctors/:id` | **DoctorInput** | soft delete = `isActive=false` |
 | PUT | `/doctors/:id/hours` | **DoctorHoursInput** `[{weekday, startTime, endTime}]` | replaces all rows |

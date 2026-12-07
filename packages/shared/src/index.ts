@@ -6,3 +6,5 @@ export * from './schemas/queue';
 export * from './schemas/otp';
 export * from './events/types';
 export * from './utils/mask';
+export * from './schemas/clinic';
+export * from './utils/slug';
