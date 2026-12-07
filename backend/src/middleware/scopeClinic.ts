@@ -4,6 +4,7 @@
  *
  * - A row in another clinic, or a row that doesn't exist, → 404 NOT_FOUND. Never 403:
  *   a 403 would tell clinic B that an id exists in clinic A.
+ * - Same for staff accounts (`assertStaffInClinic`, admin only).
  * - DOCTOR staff may only touch their own doctor's queue → 403 FORBIDDEN (D-15).
  *   Same clinic, so nothing leaks by saying "not yours".
  *
@@ -51,6 +52,13 @@ export async function assertTokenInClinic(staff: StaffContext, tokenId: string, 
   if (!token || token.queueDay.doctor.clinicId !== staff.clinicId) throw notFound('Token');
   assertDoctorAccess(staff, token.queueDay.doctorId);
   return token;
+}
+
+/** A staff account of my clinic (admin, D-36); another clinic's or a missing one → 404. */
+export async function assertStaffInClinic(staff: StaffContext, staffId: string, db: Db = prisma) {
+  const member = await db.staff.findUnique({ where: { id: staffId } });
+  if (!member || member.clinicId !== staff.clinicId) throw notFound('Staff member');
+  return member;
 }
 
 /** `req.staff` for routes behind `requireAuth`; throws 401 if the middleware was skipped. */

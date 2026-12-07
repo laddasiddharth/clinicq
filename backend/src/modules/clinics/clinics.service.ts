@@ -1,6 +1,7 @@
 import {
   type ClinicMeResponse,
   type RegisterClinicInput,
+  type UpdateClinicInput,
   SLUG_MAX,
   slugify,
   slugWithSuffix,
@@ -100,4 +101,13 @@ export async function getMyClinic(clinicId: string): Promise<ClinicMeResponse> {
     prisma.doctor.count({ where: { clinicId, isActive: true, hours: { some: {} } } }),
   ]);
   return { clinic, setup: { doctors, doctorsWithHours } };
+}
+
+/** PATCH /clinics/me (owner, D-36). The slug never changes: it's on the printed poster. */
+export async function updateMyClinic(
+  clinicId: string,
+  input: UpdateClinicInput,
+): Promise<ClinicMeResponse> {
+  await prisma.clinic.update({ where: { id: clinicId }, data: input });
+  return getMyClinic(clinicId);
 }

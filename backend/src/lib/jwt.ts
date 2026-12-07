@@ -8,6 +8,8 @@ export interface StaffClaims {
   clinicId: string;
   role: StaffRole;
   doctorId: string | null;
+  /** Password fingerprint (sessions only, D-36); see lib/password.ts. */
+  pwv?: string;
 }
 
 export const SESSION_TTL_SECONDS = 12 * 60 * 60; // one clinic shift
@@ -19,7 +21,12 @@ const ISSUER = 'clinicq';
 const SOCKET_ISSUER = 'clinicq-socket';
 
 function sign(claims: StaffClaims, issuer: string, ttlSeconds: number): Promise<string> {
-  return new SignJWT({ clinicId: claims.clinicId, role: claims.role, doctorId: claims.doctorId })
+  return new SignJWT({
+    clinicId: claims.clinicId,
+    role: claims.role,
+    doctorId: claims.doctorId,
+    ...(claims.pwv ? { pwv: claims.pwv } : {}),
+  })
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(claims.sub)
     .setIssuer(issuer)
@@ -50,10 +57,16 @@ async function verify(token: string | undefined, issuer: string): Promise<StaffC
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, secret, { issuer, algorithms: ['HS256'] });
-    const { sub, clinicId, role, doctorId } = payload;
+    const { sub, clinicId, role, doctorId, pwv } = payload;
     if (typeof sub !== 'string' || typeof clinicId !== 'string') return null;
     if (role !== 'OWNER' && role !== 'RECEPTIONIST' && role !== 'DOCTOR') return null;
-    return { sub, clinicId, role, doctorId: typeof doctorId === 'string' ? doctorId : null };
+    return {
+      sub,
+      clinicId,
+      role,
+      doctorId: typeof doctorId === 'string' ? doctorId : null,
+      ...(typeof pwv === 'string' ? { pwv } : {}),
+    };
   } catch {
     return null;
   }

@@ -139,6 +139,8 @@ function undoLabel(action: string, tokenNo: number | undefined) {
       return 'Resume';
     case 'CLOSE':
       return 'Close day';
+    case 'ABSENT':
+      return 'Absent today';
     default:
       return action;
   }

@@ -29,7 +29,7 @@
 
 ```
 POST /queues/:queueDayId/next  { expectedVersion }
- 1. auth middleware → req.staff {id, clinicId, role}
+ 1. auth middleware → verify JWT, re-read staff row (active, password fingerprint) → req.staff {id, clinicId, role} (D-36)
  2. requireRole(OWNER, RECEPTIONIST, DOCTOR*)  (*doctor: own queue only)
  3. assertQueueDayInClinic(queueDayId, clinicId)
  4. prisma.$transaction(async tx => {
@@ -91,7 +91,7 @@ paused → same numbers, flag `paused: true` (UI shows "Doctor on a short break"
 
 ## Auth
 
-- Staff: `POST /auth/login` → JWT (12 h expiry — one clinic shift) in `httpOnly; Secure; SameSite=Lax` cookie via the Next.js rewrite proxy. Payload `{ sub, clinicId, role, doctorId? }`.
+- Staff: `POST /auth/login` → JWT (12 h expiry — one clinic shift) in `httpOnly; Secure; SameSite=Lax` cookie via the Next.js rewrite proxy. Payload `{ sub, clinicId, role, doctorId?, pwv }`; `pwv` fingerprints the password hash, and `requireAuth` re-reads the staff row on every request, so deactivation, role changes and password resets apply at once (D-36).
 - Patients: no account. The token's UUID in `/t/:tokenId` is the bearer capability. Cancel requires it. OTP (Phase 3) proves phone ownership at creation / for "Find my token".
 
 ## Notifications (Phase 3)

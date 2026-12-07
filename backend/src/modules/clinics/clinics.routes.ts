@@ -2,15 +2,16 @@ import {
   type ClinicMeResponse,
   RegisterClinicInput,
   type RegisterClinicResponse,
+  UpdateClinicInput,
 } from '@clinicq/shared';
 import { Router } from 'express';
 import { AppError } from '../../lib/errors';
-import { requireAuth } from '../../middleware/auth';
+import { requireAuth, requireRole } from '../../middleware/auth';
 import { createRateLimiter, type RateLimitOptions } from '../../middleware/rateLimit';
 import { staffOf } from '../../middleware/scopeClinic';
 import { getProfile } from '../auth/auth.service';
 import { startSession } from '../auth/session';
-import { getMyClinic, registerClinic } from './clinics.service';
+import { getMyClinic, registerClinic, updateMyClinic } from './clinics.service';
 
 /** Clinic signup (public) and the owner's own clinic. Mounted at /clinics. */
 export function createClinicsRouter(rateLimits: RateLimitOptions = {}) {
@@ -38,6 +39,12 @@ export function createClinicsRouter(rateLimits: RateLimitOptions = {}) {
 
   router.get('/me', requireAuth, async (req, res) => {
     const body: ClinicMeResponse = await getMyClinic(staffOf(req).clinicId);
+    res.json(body);
+  });
+
+  router.patch('/me', requireAuth, requireRole('OWNER'), async (req, res) => {
+    const input = UpdateClinicInput.parse(req.body);
+    const body: ClinicMeResponse = await updateMyClinic(staffOf(req).clinicId, input);
     res.json(body);
   });
 

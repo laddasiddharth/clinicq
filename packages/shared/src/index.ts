@@ -8,3 +8,4 @@ export * from './events/types';
 export * from './utils/mask';
 export * from './schemas/clinic';
 export * from './utils/slug';
+export * from './schemas/admin';

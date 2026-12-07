@@ -78,6 +78,10 @@ export interface StaffDoctor {
   isActive: boolean;
   dailyTokenLimit: number;
   avgConsultMinutes: number;
+  /** At least one weekly session set (admin checklist, 4.2). */
+  hasHours: boolean;
+  /** Today's queue status, or null while today's queue doesn't exist yet. */
+  todayStatus: QueueStatus | null;
 }
 
 /** GET /public/clinics/:slug — the page a patient lands on after scanning the QR. */

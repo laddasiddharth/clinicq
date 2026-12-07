@@ -18,6 +18,7 @@ export type ErrorCode =
   | 'OTP_SEND_FAILED'
   | 'SLUG_TAKEN'
   | 'EMAIL_TAKEN'
+  | 'DOCTOR_LINKED'
   | 'INTERNAL';
 
 /** Throw this from services; the error middleware turns it into `{ error: { code, message } }`. */

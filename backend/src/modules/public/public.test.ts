@@ -29,6 +29,10 @@ describe('tokenMessage', () => {
     [{ queueStatus: 'PAUSED', peopleAhead: 0 }, "Doctor on a short break. You're next."],
     [{ queueStatus: 'CLOSED' }, 'Clinic closed for today.'],
     [{ doctorActive: false }, 'Doctor unavailable today, please contact the clinic.'],
+    [
+      { status: 'CANCELLED', queueStatus: 'CLOSED', doctorAbsent: true },
+      'Doctor unavailable today, please contact the clinic.',
+    ],
     [{ status: 'CALLED', peopleAhead: 0 }, "It's your turn. Please go in."],
     [{ status: 'SKIPPED' }, 'You missed your turn. Please speak to the reception desk.'],
     [{ status: 'DONE' }, 'Consultation done. Get well soon.'],

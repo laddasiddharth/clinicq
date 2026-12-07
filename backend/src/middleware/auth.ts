@@ -1,8 +1,10 @@
 import type { StaffRole } from '@clinicq/shared';
 import type { CookieOptions, Request, RequestHandler } from 'express';
 import { env } from '../config/env';
+import { prisma } from '../db/prisma';
 import { forbidden, unauthorized } from '../lib/errors';
 import { SESSION_TTL_SECONDS, verifyStaffToken } from '../lib/jwt';
+import { passwordVersion } from '../lib/password';
 
 /**
  * The frontend reaches the API through its own /api rewrite (D-13), so the cookie is
@@ -21,15 +23,27 @@ export function readSessionCookie(req: Request): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
-/** Rejects with 401 unless a valid staff session cookie is present; sets `req.staff`. */
+/**
+ * Rejects with 401 unless a valid staff session cookie is present; sets `req.staff`.
+ * Re-reads the staff row on every request (D-36): a deactivated account, a role change or a
+ * password reset takes effect at once instead of when the 12 h session runs out. Role, clinic
+ * and doctor come from the database, not the token.
+ */
 export const requireAuth: RequestHandler = async (req, _res, next) => {
   const claims = await verifyStaffToken(readSessionCookie(req));
   if (!claims) return next(unauthorized());
+  const staff = await prisma.staff.findUnique({
+    where: { id: claims.sub },
+    select: { clinicId: true, role: true, doctorId: true, isActive: true, passwordHash: true },
+  });
+  if (!staff || !staff.isActive || claims.pwv !== passwordVersion(staff.passwordHash)) {
+    return next(unauthorized());
+  }
   req.staff = {
     id: claims.sub,
-    clinicId: claims.clinicId,
-    role: claims.role,
-    doctorId: claims.doctorId,
+    clinicId: staff.clinicId,
+    role: staff.role,
+    doctorId: staff.doctorId,
   };
   next();
 };

@@ -68,7 +68,7 @@ interface TokenView {                    // GET /public/tokens/:id
 
 | Method | Path | Roles | Body | Response | Phase |
 |---|---|---|---|---|---|
-| GET | `/doctors` | all | — | `{ doctors: StaffDoctor[] }` (`id, name, specialty, isActive, dailyTokenLimit, avgConsultMinutes`), my clinic only | 1 |
+| GET | `/doctors` | all | — | `{ doctors: StaffDoctor[] }` (`id, name, specialty, isActive, dailyTokenLimit, avgConsultMinutes, hasHours, todayStatus`), my clinic only, active and inactive. `hasHours` / `todayStatus` (today's `QueueStatus` or null) added in 4.2 | 1 |
 | GET | `/doctors/:id/today` | all | — | `StaffQueueSnapshot` (creates today's queue if needed) | 1 |
 | POST | `/doctors/:id/tokens` | OWNER, RECEPTIONIST | **WalkInInput** `{ patientName, patientPhone?, isPriority? }` | 201 **WalkInResponse** `{ token, existing, overLimit }` (skips hours + daily limit; `overLimit` warns the panel). + `snapshot: StaffQueueSnapshot`. 409 `QUEUE_CLOSED` / `DOCTOR_UNAVAILABLE` / `PHONE_LIMIT` | 1 |
 | POST | `/queues/:queueDayId/next` | OWNER, RECEPTIONIST, DOCTOR(own) | **QueueActionInput** `{ expectedVersion }` | 200 `StaffQueueSnapshot` / 409 `STALE_STATE` with `details.snapshot` | 1 |
@@ -86,10 +86,18 @@ Queue action errors (all 409 unless noted): `STALE_STATE` (`details.snapshot` = 
 |---|---|---|---|
 | POST | `/clinics` | **RegisterClinicInput** `{ clinic: {name, slug?, address?, phone?}, owner: {name, email, password} }` (blank optional fields = not given) | public, 5/hour/IP; creates clinic + OWNER, logs in: 201 **RegisterClinicResponse** = `AuthResponse` + session cookie. 409 `SLUG_TAKEN` (a slug you chose is used), 409 `EMAIL_TAKEN`, 429 `RATE_LIMITED` (D-35) |
 | GET | `/clinics/me` | — | **ClinicMeResponse** `{ clinic: {id, name, slug, address, phone, timezone}, setup: {doctors, doctorsWithHours} }` (active doctors; feeds the /admin checklist). Any staff role |
-| PATCH | `/clinics/me` | **UpdateClinicInput** | |
-| POST/PATCH/DELETE | `/doctors`, `/doctors/:id` | **DoctorInput** | soft delete = `isActive=false` |
-| PUT | `/doctors/:id/hours` | **DoctorHoursInput** `[{weekday, startTime, endTime}]` | replaces all rows |
-| GET/POST/DELETE | `/staff`, `/staff/:id` | **StaffInput** | |
+| PATCH | `/clinics/me` | **UpdateClinicInput** `{ name?, address?, phone?, timezone? }` (blank address/phone = clear; timezone IANA) | OWNER. 200 `ClinicMeResponse`. Slug can't change (D-36) |
+| POST | `/doctors` | **DoctorInput** `{ name, specialty?, dailyTokenLimit? (1–500, default 60), avgConsultMinutes? (1–120, default 8) }` | OWNER. 201 `{ doctor: StaffDoctor }` |
+| PATCH | `/doctors/:id` | **DoctorUpdateInput** (any of the above + `isActive`) | OWNER. 200 `{ doctor }` |
+| DELETE | `/doctors/:id` | — | OWNER. Soft delete: `isActive=false`, history kept. 200 `{ doctor }` |
+| GET | `/doctors/:id/hours` | — | OWNER. **DoctorHoursResponse** `{ doctor: {id, name}, hours: [{weekday, startTime, endTime}] }` sorted by weekday, start |
+| PUT | `/doctors/:id/hours` | **DoctorHoursInput** `{ hours: [{weekday 0–6, startTime, endTime}] }` | OWNER. Replaces the whole week. HH:MM, start < end, ≤ 2 per weekday, no overlap (touching ok) (D-36). 200 `DoctorHoursResponse` |
+| POST | `/doctors/:id/absent` | — | OWNER, RECEPTIONIST. "Absent today": creates today's queue if needed and closes it (WAITING/SKIPPED → CANCELLED, `meta.reason='absent'`; patients see "Doctor unavailable today…"). No `expectedVersion`; repeat = 200 no-op. 409 `INVALID_STATE` once a patient was called today. Undoable for 30 s (label "Absent today"). 200 `StaffQueueSnapshot` (D-36) |
+| GET | `/staff` | — | OWNER. **StaffListResponse** `{ staff: StaffMember[] }` (`id, name, email, role, doctorId, doctorName, isActive`) |
+| POST | `/staff` | **StaffInput** `{ name, email, password, role, doctorId? }` | OWNER. DOCTOR needs `doctorId` of this clinic (404 otherwise) with no account yet (409 `DOCTOR_LINKED`); other roles drop it. 409 `EMAIL_TAKEN`. 201 `{ member }` |
+| PATCH | `/staff/:id` | **StaffUpdateInput** `{ name?, role?, doctorId?, isActive? }` | OWNER. Takes effect on open sessions at once. Own role / own deactivation → 403. 200 `{ member }` |
+| DELETE | `/staff/:id` | — | OWNER. Deactivate (never deleted). Not yourself (403). 200 `{ member }` |
+| POST | `/staff/:id/password` | **ResetPasswordInput** `{ password }` (8–200) | OWNER, not yourself (403). Ends every older session of that account. 204 |
 | GET | `/clinics/me/qr` | — | PNG/SVG of `${WEB_URL}/c/${slug}` |
 | GET | `/clinics/me/reports?from=YYYY-MM-DD&to=YYYY-MM-DD&doctorId?` | — | see below |
 

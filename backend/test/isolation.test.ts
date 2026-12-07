@@ -36,7 +36,7 @@ import { createClinic, createDoctor, createStaff, TEST_PASSWORD } from './factor
 import { loginAs } from './http';
 import { listRoutes } from './routes';
 
-type Kind = 'doctor' | 'queueDay' | 'token';
+type Kind = 'doctor' | 'queueDay' | 'token' | 'staff';
 type Ids = Record<Kind, string>;
 
 /** Which entity an id param names: by param name, else (`:id`) by the path segment before it. */
@@ -44,11 +44,13 @@ const KIND_BY_PARAM: Record<string, Kind> = {
   doctorId: 'doctor',
   queueDayId: 'queueDay',
   tokenId: 'token',
+  staffId: 'staff',
 };
 const KIND_BY_SEGMENT: Record<string, Kind> = {
   doctors: 'doctor',
   queues: 'queueDay',
   tokens: 'token',
+  staff: 'staff',
 };
 
 function fillPath(path: string, ids: Ids): string {
@@ -123,9 +125,27 @@ describeDb('tenant isolation', () => {
         doctor: doctor.id,
         queueDay: (today.body as StaffQueueSnapshot).queueDayId,
         token: token.id,
+        staff: receptionist.id,
       } satisfies Ids,
       eventId: event.id,
       secrets: [clinic.id, clinic.slug, doctor.id, doctor.name, token.id, `Patient Secret${label}`],
+    };
+  }
+
+  /** Everything of A's a staff route could change: queue, tokens, doctors, hours, staff, clinic. */
+  async function clinicState(a: { clinic: { id: string }; ids: Ids }) {
+    return {
+      queue: await queueState(a.ids.queueDay),
+      clinic: await prisma.clinic.findUniqueOrThrow({ where: { id: a.clinic.id } }),
+      doctors: await prisma.doctor.findMany({
+        where: { clinicId: a.clinic.id },
+        include: { hours: true },
+        orderBy: { id: 'asc' },
+      }),
+      staff: await prisma.staff.findMany({
+        where: { clinicId: a.clinic.id },
+        orderBy: { id: 'asc' },
+      }),
     };
   }
 
@@ -164,8 +184,13 @@ describeDb('tenant isolation', () => {
   it("B's staff get nothing of A's on any staff route", async () => {
     const a = await seedClinic('A');
     const b = await seedClinic('B');
-    const before = await queueState(a.ids.queueDay);
-    const missing: Ids = { doctor: randomUUID(), queueDay: randomUUID(), token: randomUUID() };
+    const before = await clinicState(a);
+    const missing: Ids = {
+      doctor: randomUUID(),
+      queueDay: randomUUID(),
+      token: randomUUID(),
+      staff: randomUUID(),
+    };
 
     const roles: StaffRole[] = ['OWNER', 'RECEPTIONIST', 'DOCTOR'];
     for (const role of roles) {
@@ -178,10 +203,18 @@ describeDb('tenant isolation', () => {
           return route.method === 'get' ? req : req.send(body);
         };
         // Plausible bodies so a route can't fail validation before its clinic check.
+        // Valid for every route, and pointing at A's rows wherever a body can name one
+        // (e.g. B's owner adding a DOCTOR account linked to A's doctor).
         const bodyFor = (ids: Ids, eventId: string) => ({
-          expectedVersion: before.version,
+          expectedVersion: before.queue.version,
           eventId,
           patientName: 'Intruder Patient',
+          name: 'Intruder',
+          email: `intruder-${randomUUID()}@test.local`,
+          password: 'intruder-password',
+          role: 'DOCTOR',
+          doctorId: ids.doctor,
+          hours: [{ weekday: 1, startTime: '09:00', endTime: '10:00' }],
           ...ids,
         });
 
@@ -207,7 +240,7 @@ describeDb('tenant isolation', () => {
       }
     }
 
-    expect(await queueState(a.ids.queueDay)).toEqual(before);
+    expect(await clinicState(a)).toEqual(before);
   });
 
   it("A's staff socket cannot join B's staff room", async () => {

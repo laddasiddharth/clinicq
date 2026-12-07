@@ -159,6 +159,7 @@ export async function getTokenView(tokenId: string, now: Date = new Date()): Pro
       peopleAhead,
       isPast,
       doctorActive: doctor.isActive,
+      doctorAbsent: queueDay.status === 'CLOSED' && (await closedAsAbsent(queueDay.id)),
     }),
     alerts: telegramAlerts(token),
   };
@@ -180,6 +181,19 @@ export interface MessageInput {
   /** The token belongs to an earlier clinic-local day. */
   isPast: boolean;
   doctorActive: boolean;
+  /** Today's queue was closed with "Absent today" (D-36), not at the end of a working day. */
+  doctorAbsent?: boolean;
+}
+
+/** The queue's close event came from "Absent today" (meta.reason = 'absent', D-36). */
+async function closedAsAbsent(queueDayId: string): Promise<boolean> {
+  const event = await prisma.event.findFirst({
+    where: { queueDayId, type: 'QUEUE_CLOSED' },
+    orderBy: { at: 'desc' },
+    select: { meta: true },
+  });
+  const meta = event?.meta;
+  return !!meta && typeof meta === 'object' && !Array.isArray(meta) && meta.reason === 'absent';
 }
 
 /** The one-line status shown on the patient's token page (D-18). null = just show the numbers. */
@@ -193,9 +207,14 @@ export function tokenMessage(m: MessageInput): string | null {
     case 'SKIPPED':
       return 'You missed your turn. Please speak to the reception desk.';
     case 'CANCELLED':
-      return m.queueStatus === 'CLOSED' ? 'Clinic closed for today.' : 'This token was cancelled.';
+      if (m.queueStatus !== 'CLOSED') return 'This token was cancelled.';
+      return m.doctorAbsent
+        ? 'Doctor unavailable today, please contact the clinic.'
+        : 'Clinic closed for today.';
     case 'WAITING':
-      if (!m.doctorActive) return 'Doctor unavailable today, please contact the clinic.';
+      if (!m.doctorActive || m.doctorAbsent) {
+        return 'Doctor unavailable today, please contact the clinic.';
+      }
       if (m.queueStatus === 'CLOSED') return 'Clinic closed for today.';
       if (m.queueStatus === 'PAUSED') {
         return m.peopleAhead === 0
