@@ -16,6 +16,7 @@ export type ErrorCode =
   | 'OTP_INVALID'
   | 'OTP_REQUIRED'
   | 'OTP_SEND_FAILED'
+  | 'OTP_UNAVAILABLE'
   | 'SLUG_TAKEN'
   | 'EMAIL_TAKEN'
   | 'DOCTOR_LINKED'

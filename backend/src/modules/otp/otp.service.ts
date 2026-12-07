@@ -35,18 +35,34 @@ function sameHash(a: string, b: string): boolean {
 }
 
 /**
- * Codes go to the phone number itself (D-32). Telegram only knows chat ids, so with it the
- * console prints the code (dev only: env validation refuses Telegram + OTP in production).
+ * Who delivers codes (D-32, D-41). A code must reach the phone number itself: only SMS does
+ * that. Dev prints it on the console (also with Telegram, which only knows chat ids).
+ * Production without SMS gets null, so codes are refused instead of written to the server log
+ * (rule 10) where no patient would ever see them.
  */
-function otpNotifier(): Notifier {
-  const n = getNotifier();
-  return n.channel === 'telegram' ? createConsoleNotifier({ production: false }) : n;
+export function otpDelivery(notifier: Notifier, production: boolean): Notifier | null {
+  if (notifier.channel === 'msg91') return notifier;
+  if (production) return null;
+  return notifier.channel === 'telegram' ? createConsoleNotifier({ production: false }) : notifier;
+}
+
+/** Whether this server can send a code at all (the clinic page hides "Find my token" if not). */
+export function canSendOtp(): boolean {
+  return otpDelivery(getNotifier(), env.NODE_ENV === 'production') !== null;
 }
 
 const tooMany = (message: string) => new AppError('RATE_LIMITED', 429, message);
 
 /** Create a code for `phone` (E.164), send it, and return the request id to verify against. */
 export async function sendOtp(phone: string, ip: string | undefined): Promise<OtpSendResponse> {
+  const delivery = otpDelivery(getNotifier(), env.NODE_ENV === 'production');
+  if (!delivery) {
+    throw new AppError(
+      'OTP_UNAVAILABLE',
+      503,
+      "Codes can't be sent at this clinic yet. Please ask at the reception desk.",
+    );
+  }
   const since = new Date(Date.now() - HOUR_MS);
   const [perPhone, perIp] = await Promise.all([
     prisma.otpRequest.count({ where: { phone, createdAt: { gt: since } } }),
@@ -74,7 +90,7 @@ export async function sendOtp(phone: string, ip: string | undefined): Promise<Ot
     select: { id: true },
   });
 
-  const sent = await otpNotifier()
+  const sent = await delivery
     .send(phone, otpMessage({ code }), 'OTP')
     .catch((err: unknown) => ({ ok: false, error: String(err) }));
   if (!sent.ok) {

@@ -15,7 +15,7 @@ import { routeParam } from '../../lib/params';
 import { cancelTokenByPatient, issueToken } from '../tokens/tokens.service';
 import { findTokensForPhone, getDisplay, getPublicClinic, getTokenView } from './public.service';
 import { afterQueueChange } from '../queues/queues.after';
-import { checkOtpTicket, verifiedPhone } from '../otp/otp.service';
+import { canSendOtp, checkOtpTicket, verifiedPhone } from '../otp/otp.service';
 import { createOtpRouter } from '../otp/otp.routes';
 
 const TokenId = z.uuid();
@@ -60,6 +60,7 @@ export function createPublicRouter(
     const body: PublicClinicResponse = {
       ...(await getPublicClinic(routeParam(req, 'slug'))),
       otpRequired: requireOtp,
+      otpAvailable: canSendOtp(),
     };
     res.json(body);
   });

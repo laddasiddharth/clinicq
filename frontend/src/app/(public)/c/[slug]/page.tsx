@@ -27,12 +27,15 @@ async function ClinicContent({ params }: { params: PageProps<'/c/[slug]'>['param
         {data.clinic.address && <p className="mt-1 text-slate-600">{data.clinic.address}</p>}
       </header>
       <TakeTokenForm doctors={data.doctors} otpRequired={data.otpRequired} />
-      <p className="text-slate-700">
-        Already have a token?{' '}
-        <Link href={`/c/${data.clinic.slug}/find`} className="text-teal-800 underline">
-          Find my token
-        </Link>
-      </p>
+      {/* Finding a token needs a phone code; without SMS there is none to send (D-41). */}
+      {data.otpAvailable && (
+        <p className="text-slate-700">
+          Already have a token?{' '}
+          <Link href={`/c/${data.clinic.slug}/find`} className="text-teal-800 underline">
+            Find my token
+          </Link>
+        </p>
+      )}
     </>
   );
 }

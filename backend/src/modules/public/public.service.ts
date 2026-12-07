@@ -24,7 +24,7 @@ import { getTelegramBotUsername } from '../../notifications/telegram.bot';
 export async function getPublicClinic(
   slug: string,
   now: Date = new Date(),
-): Promise<Omit<PublicClinicResponse, 'otpRequired'>> {
+): Promise<Omit<PublicClinicResponse, 'otpRequired' | 'otpAvailable'>> {
   const clinic = await prisma.clinic.findUnique({ where: { slug } });
   if (!clinic) throw notFound('Clinic');
   const today = clinicToday(clinic.timezone, now);

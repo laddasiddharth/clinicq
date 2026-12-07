@@ -112,6 +112,8 @@ export interface PublicClinicResponse {
   doctors: PublicDoctor[];
   /** Taking a token needs a phone code first (Phase 3.3, REQUIRE_OTP). */
   otpRequired: boolean;
+  /** This server can send phone codes; without them "Find my token" is hidden (D-41). */
+  otpAvailable: boolean;
 }
 
 export interface ApiErrorBody {

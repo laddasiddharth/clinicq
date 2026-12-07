@@ -8,6 +8,7 @@ import { createApp } from '../../app';
 import { prisma } from '../../db/prisma';
 import { signStaffToken } from '../../lib/jwt';
 import { type Notifier, type SendResult, setNotifier } from '../../notifications/notifier';
+import { otpDelivery } from './otp.service';
 
 /** Captures every OTP message; `fail` makes the next sends fail. */
 function spyNotifier() {
@@ -172,6 +173,8 @@ describeDb('OTP (3.3, D-32)', () => {
       const off = await request(app).get(`/public/clinics/${clinic.slug}`);
       expect((on.body as PublicClinicResponse).otpRequired).toBe(true);
       expect((off.body as PublicClinicResponse).otpRequired).toBe(false);
+      // Dev and tests print codes on the console, so "Find my token" stays on (D-41).
+      expect((on.body as PublicClinicResponse).otpAvailable).toBe(true);
     });
 
     it('refuses a token without a ticket', async () => {
@@ -224,5 +227,25 @@ describeDb('OTP (3.3, D-32)', () => {
       const plain = await take(d.id, { patientName: 'Ravi', patientPhone: phone(3) }, app);
       expect(plain.status).toBe(201);
     });
+  });
+});
+
+describe('who delivers codes (D-41)', () => {
+  const via = (channel: Notifier['channel']): Notifier => ({
+    channel,
+    send: async () => ({ ok: true }),
+  });
+
+  it('production sends codes only by SMS: never to Telegram or the server log', () => {
+    expect(otpDelivery(via('telegram'), true)).toBeNull();
+    expect(otpDelivery(via('console'), true)).toBeNull();
+    const sms = via('msg91');
+    expect(otpDelivery(sms, true)).toBe(sms);
+  });
+
+  it('dev prints codes on the console, Telegram included', () => {
+    expect(otpDelivery(via('telegram'), false)?.channel).toBe('console');
+    const consoleNotifier = via('console');
+    expect(otpDelivery(consoleNotifier, false)).toBe(consoleNotifier);
   });
 });
