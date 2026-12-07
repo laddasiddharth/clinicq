@@ -58,6 +58,12 @@ export interface TokenView {
     version: number;
     currentTokenNo: number | null;
   };
+  /** The queue's clinic-local date, yyyy-MM-dd. */
+  date: string;
+  /** Booked for a later day (D-40): no position or estimate until that day. */
+  isFuture: boolean;
+  /** ISO start of the doctor's first session on that day, for a future token; else null. */
+  startsAt: string | null;
   peopleAhead: number;
   estimate: WaitEstimate | null;
   message: string | null;
@@ -65,7 +71,7 @@ export interface TokenView {
   alerts: { telegramUrl: string | null; telegramLinked: boolean };
 }
 
-/** POST /public/clinics/:slug/find-tokens: today's active tokens for the verified phone. */
+/** POST /public/clinics/:slug/find-tokens: today's and tomorrow's active tokens for the phone. */
 export interface FindTokensResponse {
   tokens: TokenView[];
 }
@@ -97,6 +103,8 @@ export interface PublicDoctor {
   nextOpenAt: string | null;
   /** WAITING tokens in today's queue. */
   waitingCount: number;
+  /** ISO start of the doctor's first session tomorrow; null = no session, so no booking (D-40). */
+  tomorrowStartsAt: string | null;
 }
 
 export interface PublicClinicResponse {

@@ -103,6 +103,7 @@ describeDb('public reads', () => {
         closedReason: null,
         nextOpenAt: null,
         waitingCount: 0,
+        tomorrowStartsAt: expect.any(String),
       },
       expect.objectContaining({ id: doctor.id, isOpenNow: true, waitingCount: 2 }),
     ]);
@@ -162,6 +163,9 @@ describeDb('public reads', () => {
         version: 3,
         currentTokenNo: null,
       },
+      date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      isFuture: false,
+      startsAt: null,
       peopleAhead: 2,
       estimate: { lowMin: 10, highMin: 20, avgConsultMinutes: 8, paused: false },
       message: null,

@@ -1,5 +1,6 @@
 import {
   ACTIVE_TOKEN_STATUSES,
+  type BookingDay,
   type IssuedToken,
   MAX_ACTIVE_TOKENS_PER_PHONE,
   normalizeName,
@@ -9,10 +10,10 @@ import { formatInTimeZone } from 'date-fns-tz';
 import { prisma, type Tx } from '../../db/prisma';
 import { AppError, notFound } from '../../lib/errors';
 import { estimateMidpoint, estimateWait, rollingAverage } from '../../lib/estimate';
-import { type HoursCheck, isAcceptingTokens } from '../../lib/hours';
-import { clinicToday } from '../../lib/time';
+import { firstSessionStart, type HoursCheck, isAcceptingTokens } from '../../lib/hours';
+import { clinicToday, clinicTomorrow } from '../../lib/time';
 import { countAhead, getRecentDurations, sessionOffsetMin } from '../queues/queues.estimate';
-import { getOrCreateToday } from '../queues/queues.service';
+import { getOrCreateDay } from '../queues/queues.service';
 import { ALMOST_TURN_AHEAD } from '../../notifications/triggers';
 
 export interface IssueTokenInput {
@@ -25,6 +26,8 @@ export interface IssueTokenInput {
   /** Staff walk-ins: skip the opening-hours check and the daily limit (DECISIONS). */
   byStaff?: { staffId: string };
   phoneVerified?: boolean;
+  /** Patients only (D-40): `tomorrow` books ahead. Default today. */
+  day?: BookingDay;
 }
 
 export interface IssueTokenResult {
@@ -34,7 +37,9 @@ export interface IssueTokenResult {
 }
 
 /**
- * Issue a token for today's queue of a doctor.
+ * Issue a token for a doctor's queue: today's, or tomorrow's when a patient books ahead (D-40).
+ * A patient booking before today's session opens for tokens, or for tomorrow, gets source BOOKED
+ * and the next number of that day, like anyone else.
  *
  * Order matters for correctness:
  *  1. Lock today's queue_days row (FOR UPDATE). Every issue for this doctor now runs one
@@ -70,41 +75,56 @@ async function issueTokenTx(tx: Tx, input: IssueTokenInput, now: Date): Promise<
   }
   const tz = doctor.clinic.timezone;
 
-  if (!isStaff) {
+  const tomorrow = !isStaff && input.day === 'tomorrow';
+  let booked = tomorrow;
+  const date = tomorrow ? clinicTomorrow(tz, now) : clinicToday(tz, now);
+  const dayWord = tomorrow ? 'tomorrow' : 'today';
+  if (tomorrow) {
+    if (!firstSessionStart(doctor.hours, tz, date)) {
+      throw new AppError(
+        'OUTSIDE_HOURS',
+        409,
+        `${doctor.name} has no session tomorrow. Please contact the clinic.`,
+        { reason: 'NO_SESSION' },
+      );
+    }
+  } else if (!isStaff) {
     const hours = isAcceptingTokens(doctor.hours, tz, now);
-    if (!hours.ok) throw outsideHours(doctor.name, hours, tz);
+    // Before today's session opens for tokens, a patient books it ahead (D-40).
+    if (!hours.ok && hours.reason === 'TOO_EARLY') booked = true;
+    else if (!hours.ok) throw outsideHours(doctor.name, hours, tz);
   }
 
-  const today = await getOrCreateToday(tx, { doctorId: doctor.id, timezone: tz }, now);
+  const day = await getOrCreateDay(tx, { doctorId: doctor.id, timezone: tz }, date, now);
   const [queue] = await tx.$queryRaw<
     { status: string; last_token_no: number; current_token_no: number }[]
-  >`SELECT status, last_token_no, current_token_no FROM queue_days WHERE id = ${today.id} FOR UPDATE`;
+  >`SELECT status, last_token_no, current_token_no FROM queue_days WHERE id = ${day.id} FOR UPDATE`;
   if (!queue) throw notFound('Queue');
 
   if (queue.status === 'CLOSED') {
     throw new AppError(
       'QUEUE_CLOSED',
       409,
-      `${doctor.name}'s queue is closed for today. Please contact the clinic.`,
+      `${doctor.name}'s queue is closed for ${dayWord}. Please contact the clinic.`,
     );
   }
 
   if (input.patientPhone) {
-    const existing = await findDuplicate(tx, today.id, input.patientPhone, input.patientName);
+    const existing = await findDuplicate(tx, day.id, input.patientPhone, input.patientName);
     if (existing) return { token: existing, existing: true, overLimit: false };
 
     const activeForPhone = await tx.token.count({
       where: {
         patientPhone: input.patientPhone,
         status: { in: [...ACTIVE_TOKEN_STATUSES] },
-        queueDay: { date: clinicToday(tz, now), doctor: { clinicId: doctor.clinicId } },
+        queueDay: { date, doctor: { clinicId: doctor.clinicId } },
       },
     });
     if (activeForPhone >= MAX_ACTIVE_TOKENS_PER_PHONE) {
       throw new AppError(
         'PHONE_LIMIT',
         409,
-        `This phone number already has ${MAX_ACTIVE_TOKENS_PER_PHONE} tokens today. ` +
+        `This phone number already has ${MAX_ACTIVE_TOKENS_PER_PHONE} tokens ${dayWord}. ` +
           'Please ask at the reception desk.',
       );
     }
@@ -114,42 +134,48 @@ async function issueTokenTx(tx: Tx, input: IssueTokenInput, now: Date): Promise<
     throw new AppError(
       'QUEUE_FULL',
       409,
-      "Today's tokens are full. Please visit tomorrow or call the clinic.",
+      tomorrow
+        ? "Tomorrow's tokens are full. Please call the clinic."
+        : "Today's tokens are full. Please visit tomorrow or call the clinic.",
     );
   }
 
   const [next] = await tx.$queryRaw<{ last_token_no: number }[]>`
     UPDATE queue_days SET last_token_no = last_token_no + 1, version = version + 1
-    WHERE id = ${today.id} RETURNING last_token_no`;
+    WHERE id = ${day.id} RETURNING last_token_no`;
   const tokenNo = next!.last_token_no;
   const isPriority = input.isPriority ?? false;
 
   // Wait estimate at creation, kept for the accuracy metric (reports: estimateErrorMin).
+  // None for tomorrow: nothing about tomorrow's pace is known yet (D-40).
   const line = await tx.token.findMany({
-    where: { queueDayId: today.id, status: { in: ['WAITING', 'CALLED'] } },
+    where: { queueDayId: day.id, status: { in: ['WAITING', 'CALLED'] } },
     select: { id: true, status: true, isPriority: true, recalledAt: true, tokenNo: true },
   });
   const ahead = countAhead(line, { isPriority, recalledAt: null, tokenNo });
-  const estimate = estimateWait({
-    peopleAhead: ahead,
-    avgConsultMinutes: rollingAverage(
-      await getRecentDurations(tx, today.id),
-      doctor.avgConsultMinutes,
-    ),
-    paused: queue.status === 'PAUSED',
-    sessionStartsInMin: sessionOffsetMin(doctor.hours, tz, now, queue.current_token_no > 0),
-  });
+  const estimate = tomorrow
+    ? null
+    : estimateWait({
+        peopleAhead: ahead,
+        avgConsultMinutes: rollingAverage(
+          await getRecentDurations(tx, day.id),
+          doctor.avgConsultMinutes,
+        ),
+        paused: queue.status === 'PAUSED',
+        sessionStartsInMin: sessionOffsetMin(doctor.hours, tz, now, queue.current_token_no > 0),
+      });
+  const source: TokenSource = booked ? 'BOOKED' : input.source;
 
   const token = await tx.token.create({
     data: {
-      queueDayId: today.id,
+      queueDayId: day.id,
       tokenNo,
       patientName: input.patientName,
       patientPhone: input.patientPhone,
       phoneVerified: input.phoneVerified ?? false,
-      source: input.source,
+      source,
       isPriority,
-      estimatedWaitMin: estimateMidpoint(estimate),
+      estimatedWaitMin: estimate ? estimateMidpoint(estimate) : null,
       // Joined almost at the front: no "almost your turn" message, ever (DECISIONS, D-31).
       notifiedAt: ahead <= ALMOST_TURN_AHEAD ? now : null,
       createdAt: now,
@@ -160,10 +186,10 @@ async function issueTokenTx(tx: Tx, input: IssueTokenInput, now: Date): Promise<
   await tx.event.create({
     data: {
       tokenId: token.id,
-      queueDayId: today.id,
+      queueDayId: day.id,
       type: 'CREATED',
       toStatus: 'WAITING',
-      meta: { source: input.source, isPriority },
+      meta: { source, isPriority },
       actorStaffId: input.byStaff?.staffId ?? null,
       at: now,
     },

@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  type BookingDay,
   CreateTokenInput,
   type IssueTokenResponse,
   normalizePhone,
@@ -22,13 +23,26 @@ interface Ticket {
 }
 const TICKET_MARGIN_MS = 30_000;
 
-function closedText(d: PublicDoctor): string {
+/** The days a patient can take or book a token with this doctor (D-40). */
+function daysFor(d: PublicDoctor): BookingDay[] {
+  const days: BookingDay[] = [];
+  if (d.isOpenNow || d.closedReason === 'TOO_EARLY') days.push('today');
+  if (d.tomorrowStartsAt) days.push('tomorrow');
+  return days;
+}
+
+/** One line under the doctor's name in the list. */
+function statusText(d: PublicDoctor): string {
+  if (d.isOpenNow) return `${people(d.waitingCount)} waiting`;
   switch (d.closedReason) {
     case 'TOO_EARLY':
       return d.nextOpenAt
-        ? `Starts at ${formatTime(d.nextOpenAt)}. Tokens open 1 hour before.`
-        : 'Not open yet';
+        ? `Starts at ${formatTime(d.nextOpenAt)}. Book now for later today.`
+        : 'Book now for later today';
     case 'CLOSED':
+      if (d.tomorrowStartsAt) {
+        return `Done for today. Book for tomorrow, ${formatTime(d.tomorrowStartsAt)}`;
+      }
       return d.nextOpenAt
         ? `Done for today. Next: ${formatDayTime(d.nextOpenAt)}`
         : 'Done for today';
@@ -39,8 +53,18 @@ function closedText(d: PublicDoctor): string {
   }
 }
 
+/** "Today" / "Tomorrow" choice: when it is and, for today, how busy. */
+function dayDetail(d: PublicDoctor, day: BookingDay): string {
+  if (day === 'tomorrow') {
+    return d.tomorrowStartsAt ? `Starts ${formatDayTime(d.tomorrowStartsAt)}` : '';
+  }
+  if (d.isOpenNow) return `Now · ${people(d.waitingCount)} waiting`;
+  return d.nextOpenAt ? `Later today · starts ${formatTime(d.nextOpenAt)}` : 'Later today';
+}
+
 /**
- * Step 1: pick a doctor. Step 2: name + phone. Step 3 (when the clinic requires OTP): the SMS
+ * Step 1: pick a doctor (open now, or bookable for later today / tomorrow, D-40). Step 2: the
+ * day when there's a choice, name + phone. Step 3 (when the clinic requires OTP): the SMS
  * code. Then the token → /t/[id]. A verified phone stays verified for 10 min, so a second family
  * member doesn't need another code (D-32).
  */
@@ -52,8 +76,11 @@ export function TakeTokenForm({
   otpRequired: boolean;
 }) {
   const router = useRouter();
-  const open = doctors.filter((d) => d.isOpenNow);
-  const [doctorId, setDoctorId] = useState<string | null>(open.length === 1 ? open[0]!.id : null);
+  const selectable = doctors.filter((d) => daysFor(d).length > 0);
+  const [doctorId, setDoctorId] = useState<string | null>(
+    selectable.length === 1 ? selectable[0]!.id : null,
+  );
+  const [pickedDay, setPickedDay] = useState<BookingDay | null>(null);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -67,6 +94,15 @@ export function TakeTokenForm({
   }
 
   const doctor = doctors.find((d) => d.id === doctorId);
+  const days = doctor ? daysFor(doctor) : [];
+  const day: BookingDay = pickedDay && days.includes(pickedDay) ? pickedDay : (days[0] ?? 'today');
+  /** Taking a token for now, or booking ahead (later today / tomorrow). */
+  const action =
+    day === 'tomorrow'
+      ? 'Book for tomorrow'
+      : doctor && !doctor.isOpenNow
+        ? 'Book for later today'
+        : 'Get my token';
 
   /** Take the token; on success go to the live token page. */
   async function takeToken(otpTicket: string | undefined) {
@@ -74,7 +110,7 @@ export function TakeTokenForm({
     try {
       const res = await api<IssueTokenResponse>(`/public/doctors/${doctor.id}/tokens`, {
         method: 'POST',
-        body: { patientName: name, patientPhone: phone, otpTicket },
+        body: { patientName: name, patientPhone: phone, otpTicket, day },
       });
       router.push(`/t/${res.token.id}`);
       // cacheComponents keeps this page alive (Activity); Back would show it still "submitting".
@@ -130,7 +166,7 @@ export function TakeTokenForm({
         request={codeRequest}
         onResent={setCodeRequest}
         onBack={() => setCodeRequest(null)}
-        busyText="Getting your token…"
+        busyText={action === 'Get my token' ? 'Getting your token…' : 'Booking…'}
         onVerified={async (t) => {
           const next = {
             phone: codeRequest.phone,
@@ -153,14 +189,17 @@ export function TakeTokenForm({
             <li key={d.id}>
               <button
                 type="button"
-                disabled={!d.isOpenNow}
-                onClick={() => setDoctorId(d.id)}
+                disabled={daysFor(d).length === 0}
+                onClick={() => {
+                  setDoctorId(d.id);
+                  setPickedDay(null);
+                }}
                 className="flex min-h-12 w-full flex-col items-start gap-1 rounded-xl border border-slate-300 p-4 text-left hover:border-teal-700 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:hover:border-slate-300"
               >
                 <span className="text-xl font-semibold">{d.name}</span>
                 {d.specialty && <span className="text-slate-600">{d.specialty}</span>}
-                <span className={d.isOpenNow ? 'text-teal-800' : 'text-slate-500'}>
-                  {d.isOpenNow ? `${people(d.waitingCount)} waiting` : closedText(d)}
+                <span className={daysFor(d).length > 0 ? 'text-teal-800' : 'text-slate-500'}>
+                  {statusText(d)}
                 </span>
               </button>
             </li>
@@ -174,17 +213,52 @@ export function TakeTokenForm({
     <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
       <div className="rounded-xl bg-teal-50 p-4">
         <p className="text-xl font-semibold">{doctor.name}</p>
-        <p className="text-teal-900">{people(doctor.waitingCount)} waiting</p>
-        {open.length > 1 && (
+        {days.length === 1 && (
+          <p className="text-teal-900">
+            {day === 'tomorrow' ? 'Tomorrow · ' : ''}
+            {dayDetail(doctor, day)}
+          </p>
+        )}
+        {selectable.length > 1 && (
           <button
             type="button"
-            onClick={() => setDoctorId(null)}
+            onClick={() => {
+              setDoctorId(null);
+              setPickedDay(null);
+            }}
             className="mt-1 min-h-12 text-teal-800 underline"
           >
             Change doctor
           </button>
         )}
       </div>
+
+      {days.length > 1 && (
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-2 text-lg font-semibold">Which day?</legend>
+          {days.map((d) => (
+            <label
+              key={d}
+              className="flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-slate-300 p-4 has-[:checked]:border-teal-700 has-[:checked]:bg-teal-50"
+            >
+              <input
+                type="radio"
+                name="day"
+                value={d}
+                checked={day === d}
+                onChange={() => setPickedDay(d)}
+                className="size-5 accent-teal-700"
+              />
+              <span className="flex flex-col">
+                <span className="text-xl font-semibold">
+                  {d === 'today' ? 'Today' : 'Tomorrow'}
+                </span>
+                <span className="text-slate-600">{dayDetail(doctor, d)}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+      )}
 
       <TextField
         id="patientName"
@@ -212,10 +286,12 @@ export function TakeTokenForm({
         {submitting
           ? needsCode
             ? 'Sending code…'
-            : 'Getting your token…'
+            : action === 'Get my token'
+              ? 'Getting your token…'
+              : 'Booking…'
           : needsCode
             ? 'Send code'
-            : 'Get my token'}
+            : action}
       </Button>
     </form>
   );

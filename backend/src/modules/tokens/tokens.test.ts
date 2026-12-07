@@ -184,36 +184,189 @@ describeDb('issuing tokens', () => {
     expect(missing.status).toBe(404);
   });
 
-  it('outside hours: patients are told when tokens open; staff can still add walk-ins', async () => {
-    const clinic = await createClinic();
-    const doctor = await createDoctor(clinic.id, 'Dr. Rao', {
-      hours: [{ weekday: 4, startTime: '09:00', endTime: '13:00' }], // Thursdays only
-    });
-    const at = new Date('2026-12-03T01:30:00+05:30'); // Thursday 01:30 IST
+  // ── outside hours and booking ahead (D-40) ──────────────────────────────
 
-    const patient = issueToken(
-      { doctorId: doctor.id, patientName: 'Ravi', patientPhone: '+919876543210', source: 'QR' },
-      at,
+  const ravi = { patientName: 'Ravi', patientPhone: '+919876543210', source: 'QR' } as const;
+  /** Thursday and Friday 9 am – 1 pm. 2026-12-03 is a Thursday. */
+  const thuFri = [
+    { weekday: 4, startTime: '09:00', endTime: '13:00' },
+    { weekday: 5, startTime: '09:00', endTime: '13:00' },
+  ];
+
+  it('before tokens open: a patient books later today; after the last session: refused', async () => {
+    const clinic = await createClinic();
+    const doctor = await createDoctor(clinic.id, 'Dr. Rao', { hours: thuFri });
+    const early = new Date('2026-12-03T01:30:00+05:30'); // Thursday 01:30 IST
+
+    const booked = await issueToken({ doctorId: doctor.id, ...ravi }, early);
+    expect(booked.token.tokenNo).toBe(1);
+    const row = await prisma.token.findUniqueOrThrow({
+      where: { id: booked.token.id },
+      include: { queueDay: true },
+    });
+    expect(row.source).toBe('BOOKED');
+    expect(row.queueDay.date.toISOString().slice(0, 10)).toBe('2026-12-03');
+    // Waits for the 9 am start: an estimate exists.
+    expect(row.estimatedWaitMin).toBeGreaterThan(0);
+
+    // Inside the window it's an ordinary QR token in the same queue.
+    const open = await issueToken(
+      { doctorId: doctor.id, ...ravi, patientName: 'Sita' },
+      new Date('2026-12-03T10:00:00+05:30'),
     );
-    await expect(patient).rejects.toMatchObject({
+    expect(open.token).toMatchObject({ tokenNo: 2, queueDayId: booked.token.queueDayId });
+    expect((await prisma.token.findUniqueOrThrow({ where: { id: open.token.id } })).source).toBe(
+      'QR',
+    );
+
+    const late = new Date('2026-12-03T14:00:00+05:30');
+    await expect(
+      issueToken({ doctorId: doctor.id, ...ravi, patientName: 'Mohan' }, late),
+    ).rejects.toMatchObject({
       code: 'OUTSIDE_HOURS',
       status: 409,
-      message: 'Tokens for Dr. Rao open at 8:00 AM. The doctor starts at 9:00 AM.',
-      details: { reason: 'TOO_EARLY' },
+      message: 'Dr. Rao has finished for today. Next session: Fri 4 Dec, 9:00 AM.',
+      details: { reason: 'CLOSED' },
     });
 
+    // Staff walk-ins ignore hours, as before.
     const staff = await createStaff(clinic.id, 'RECEPTIONIST');
     const walkIn = await issueToken(
       {
         doctorId: doctor.id,
-        patientName: 'Sita',
+        patientName: 'Gita',
         patientPhone: '',
         source: 'WALKIN',
         byStaff: { staffId: staff.id },
       },
-      at,
+      late,
     );
-    expect(walkIn.token.tokenNo).toBe(1);
+    expect(walkIn.token.tokenNo).toBe(3);
+  });
+
+  it("tomorrow: tomorrow's queue, numbered there, no estimate, and it survives the night", async () => {
+    const clinic = await createClinic();
+    const doctor = await createDoctor(clinic.id, 'Dr. Rao', { hours: thuFri });
+    const thu = new Date('2026-12-03T14:00:00+05:30'); // after Thursday's session
+
+    const a = await issueToken({ doctorId: doctor.id, ...ravi, day: 'tomorrow' }, thu);
+    const b = await issueToken(
+      { doctorId: doctor.id, ...ravi, patientName: 'Sita', day: 'tomorrow' },
+      thu,
+    );
+    expect([a.token.tokenNo, b.token.tokenNo]).toEqual([1, 2]);
+    const rows = await prisma.token.findMany({
+      include: { queueDay: true },
+      orderBy: { tokenNo: 'asc' },
+    });
+    expect(rows.map((r) => [r.source, r.estimatedWaitMin])).toEqual([
+      ['BOOKED', null],
+      ['BOOKED', null],
+    ]);
+    expect(rows[0]!.queueDay.date.toISOString().slice(0, 10)).toBe('2026-12-04');
+    const created = await prisma.event.findFirstOrThrow({ where: { tokenId: a.token.id } });
+    expect(created.meta).toMatchObject({ source: 'BOOKED' });
+
+    // Same patient again → the same booking (D-03).
+    const again = await issueToken({ doctorId: doctor.id, ...ravi, day: 'tomorrow' }, thu);
+    expect(again).toMatchObject({ existing: true, token: { id: a.token.id } });
+
+    // Friday morning: the booked queue is today's; walk-ins continue the numbering.
+    const fri = new Date('2026-12-04T09:30:00+05:30');
+    const walkUp = await issueToken({ doctorId: doctor.id, ...ravi, patientName: 'Mohan' }, fri);
+    expect(walkUp.token).toMatchObject({ tokenNo: 3, queueDayId: a.token.queueDayId });
+    expect(await prisma.token.count({ where: { status: 'WAITING' } })).toBe(3);
+  });
+
+  it('tomorrow: only when the doctor has a session, within the daily and phone limits', async () => {
+    const clinic = await createClinic();
+    const doctor = await createDoctor(clinic.id, 'Dr. Rao', { hours: thuFri, dailyTokenLimit: 4 });
+    const fri = new Date('2026-12-04T14:00:00+05:30'); // Saturday has no session
+
+    await expect(
+      issueToken({ doctorId: doctor.id, ...ravi, day: 'tomorrow' }, fri),
+    ).rejects.toMatchObject({
+      code: 'OUTSIDE_HOURS',
+      message: 'Dr. Rao has no session tomorrow. Please contact the clinic.',
+      details: { reason: 'NO_SESSION' },
+    });
+    expect(await prisma.queueDay.count()).toBe(0);
+
+    const wed = new Date('2026-12-02T20:00:00+05:30'); // book Thursday
+    // Today's tokens don't count against tomorrow's 3 per phone.
+    for (const name of ['A', 'B', 'C']) {
+      await issueToken({ doctorId: doctor.id, ...ravi, patientName: name, day: 'tomorrow' }, wed);
+    }
+    await expect(
+      issueToken({ doctorId: doctor.id, ...ravi, patientName: 'D', day: 'tomorrow' }, wed),
+    ).rejects.toMatchObject({
+      code: 'PHONE_LIMIT',
+      message: expect.stringContaining('3 tokens tomorrow'),
+    });
+
+    await issueToken(
+      {
+        doctorId: doctor.id,
+        patientName: 'E',
+        patientPhone: '+919811111111',
+        source: 'QR',
+        day: 'tomorrow',
+      },
+      wed,
+    );
+    await expect(
+      issueToken(
+        {
+          doctorId: doctor.id,
+          patientName: 'F',
+          patientPhone: '+919822222222',
+          source: 'QR',
+          day: 'tomorrow',
+        },
+        wed,
+      ),
+    ).rejects.toMatchObject({
+      code: 'QUEUE_FULL',
+      message: "Tomorrow's tokens are full. Please call the clinic.",
+    });
+  });
+
+  it('staff walk-ins ignore `day`: always today', async () => {
+    const clinic = await createClinic();
+    const doctor = await createDoctor(clinic.id, 'Dr. Rao', { hours: thuFri });
+    const staff = await createStaff(clinic.id, 'RECEPTIONIST');
+    const thu = new Date('2026-12-03T10:00:00+05:30');
+    const res = await issueToken(
+      {
+        doctorId: doctor.id,
+        patientName: 'Gita',
+        patientPhone: '',
+        source: 'WALKIN',
+        byStaff: { staffId: staff.id },
+        day: 'tomorrow',
+      },
+      thu,
+    );
+    const day = await prisma.queueDay.findUniqueOrThrow({ where: { id: res.token.queueDayId } });
+    expect(day.date.toISOString().slice(0, 10)).toBe('2026-12-03');
+  });
+
+  it('the patient route takes `day` and rejects anything else', async () => {
+    const { doctor } = await clinicWithDoctor();
+    const res = await request(app)
+      .post(`/public/doctors/${doctor.id}/tokens`)
+      .send({ patientName: 'Ravi', patientPhone: '98765 43210', day: 'tomorrow' });
+    expect(res.status).toBe(201);
+    const queue = await prisma.queueDay.findUniqueOrThrow({
+      where: { id: res.body.token.queueDayId as string },
+    });
+    const today = await openToday({ doctorId: doctor.id, timezone: IST });
+    expect(queue.date.getTime()).toBe(today.date.getTime() + 24 * 60 * 60 * 1000);
+
+    const bad = await request(app)
+      .post(`/public/doctors/${doctor.id}/tokens`)
+      .send({ patientName: 'Ravi', patientPhone: '98765 43210', day: 'friday' });
+    expect(bad.status).toBe(400);
   });
 
   it('input is validated', async () => {

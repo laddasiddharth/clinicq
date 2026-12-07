@@ -14,8 +14,8 @@ import {
 } from '@clinicq/shared';
 import { prisma } from '../../db/prisma';
 import { notFound } from '../../lib/errors';
-import { isAcceptingTokens } from '../../lib/hours';
-import { clinicToday } from '../../lib/time';
+import { firstSessionStart, isAcceptingTokens } from '../../lib/hours';
+import { addDays, clinicToday } from '../../lib/time';
 import { countAhead, estimateFor, loadEstimateContext } from '../queues/queues.estimate';
 import { buildSnapshots } from '../queues/queues.snapshot';
 import { getTelegramBotUsername } from '../../notifications/telegram.bot';
@@ -63,6 +63,8 @@ export async function getPublicClinic(
       closedReason: check.ok ? null : check.reason,
       nextOpenAt: nextOpenAt?.toISOString() ?? null,
       waitingCount: queue?._count.tokens ?? 0,
+      tomorrowStartsAt:
+        firstSessionStart(d.hours, clinic.timezone, addDays(today, 1))?.toISOString() ?? null,
     });
   }
 
@@ -111,7 +113,7 @@ export async function getTokenView(tokenId: string, now: Date = new Date()): Pro
       queueDay: {
         include: {
           doctor: {
-            select: { id: true, name: true, isActive: true, clinic: true },
+            select: { id: true, name: true, isActive: true, clinic: true, hours: true },
           },
         },
       },
@@ -120,9 +122,12 @@ export async function getTokenView(tokenId: string, now: Date = new Date()): Pro
   if (!token) throw notFound('Token');
   const { queueDay } = token;
   const { doctor } = queueDay;
-  const isPast = queueDay.date.getTime() < clinicToday(doctor.clinic.timezone, now).getTime();
+  const today = clinicToday(doctor.clinic.timezone, now).getTime();
+  const isPast = queueDay.date.getTime() < today;
+  // Booked for a later day (D-40): the number is fixed, the line and its pace aren't yet.
+  const isFuture = queueDay.date.getTime() > today;
 
-  const inLine = token.status === 'WAITING' && !isPast;
+  const inLine = token.status === 'WAITING' && !isPast && !isFuture;
   let peopleAhead = 0;
   if (inLine) {
     const line = await prisma.token.findMany({
@@ -151,6 +156,12 @@ export async function getTokenView(tokenId: string, now: Date = new Date()): Pro
       version: queueDay.version,
       currentTokenNo: queueDay.currentTokenNo > 0 ? queueDay.currentTokenNo : null,
     },
+    date: queueDay.date.toISOString().slice(0, 10),
+    isFuture,
+    startsAt: isFuture
+      ? (firstSessionStart(doctor.hours, doctor.clinic.timezone, queueDay.date)?.toISOString() ??
+        null)
+      : null,
     peopleAhead,
     estimate,
     message: tokenMessage({
@@ -158,6 +169,7 @@ export async function getTokenView(tokenId: string, now: Date = new Date()): Pro
       queueStatus: queueDay.status,
       peopleAhead,
       isPast,
+      isFuture,
       doctorActive: doctor.isActive,
       doctorAbsent: queueDay.status === 'CLOSED' && (await closedAsAbsent(queueDay.id)),
     }),
@@ -180,6 +192,8 @@ export interface MessageInput {
   peopleAhead: number;
   /** The token belongs to an earlier clinic-local day. */
   isPast: boolean;
+  /** Booked for a later day (D-40): the page shows the booking instead of a message. */
+  isFuture?: boolean;
   doctorActive: boolean;
   /** Today's queue was closed with "Absent today" (D-36), not at the end of a working day. */
   doctorAbsent?: boolean;
@@ -200,6 +214,10 @@ async function closedAsAbsent(queueDayId: string): Promise<boolean> {
 export function tokenMessage(m: MessageInput): string | null {
   if (m.status === 'DONE') return 'Consultation done. Get well soon.';
   if (m.isPast) return 'This token was for an earlier day.';
+  if (m.isFuture) {
+    if (m.status === 'CANCELLED') return 'This booking was cancelled.';
+    return m.doctorActive ? null : 'Doctor unavailable, please contact the clinic.';
+  }
 
   switch (m.status) {
     case 'CALLED':
@@ -226,7 +244,8 @@ export function tokenMessage(m: MessageInput): string | null {
 }
 
 /**
- * "Find my token" (Phase 3.4, D-33): today's active tokens (WAITING, CALLED, SKIPPED) for a
+ * "Find my token" (Phase 3.4, D-33): today's active tokens (WAITING, CALLED, SKIPPED), and
+ * tomorrow's booked ones (D-40), for a
  * verified phone in one clinic, across its doctors, oldest first. The caller proves the phone
  * with an OTP ticket; this only reads.
  */
@@ -245,12 +264,18 @@ export async function findTokensForPhone(
     where: {
       patientPhone: phone,
       status: { in: [...ACTIVE_TOKEN_STATUSES] },
-      queueDay: { date: clinicToday(clinic.timezone, now), doctor: { clinicId: clinic.id } },
+      queueDay: {
+        date: {
+          gte: clinicToday(clinic.timezone, now),
+          lte: addDays(clinicToday(clinic.timezone, now), 1),
+        },
+        doctor: { clinicId: clinic.id },
+      },
     },
-    orderBy: { createdAt: 'asc' },
+    orderBy: [{ queueDay: { date: 'asc' } }, { createdAt: 'asc' }],
     select: { id: true },
   });
-  // At most 3 per phone per clinic per day (D-03): one view each is fine.
+  // At most 3 per phone per clinic per day (D-03), two days: one view each is fine.
   const tokens = await Promise.all(rows.map((r) => getTokenView(r.id, now)));
   return { tokens };
 }

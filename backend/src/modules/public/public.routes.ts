@@ -48,6 +48,7 @@ export function createPublicRouter(
       patientPhone: input.patientPhone,
       phoneVerified,
       source: 'QR',
+      day: input.day,
     });
     if (!result.existing) afterQueueChange(result.token.queueDayId); // after commit (D-20, D-31)
     const body: IssueTokenResponse = { token: result.token, existing: result.existing };

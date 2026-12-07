@@ -36,7 +36,11 @@ describe('schemas', () => {
       patientName: '  Ravi   Kumar ',
       patientPhone: '98765 43210',
     });
-    expect(parsed).toEqual({ patientName: 'Ravi Kumar', patientPhone: '+919876543210' });
+    expect(parsed).toEqual({
+      patientName: 'Ravi Kumar',
+      patientPhone: '+919876543210',
+      day: 'today',
+    });
   });
 
   it('CreateTokenInput rejects a bad phone', () => {

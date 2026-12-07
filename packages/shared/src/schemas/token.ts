@@ -11,10 +11,18 @@ export const PatientName = z
   .transform((s) => s.replace(/\s+/g, ' '));
 
 /** Patient takes a token from the QR page. otpTicket becomes required in Phase 3. */
+/**
+ * Which day a patient's token is for (4.7, D-40). `today` while the doctor is open takes a token
+ * now; `today` before the session opens for tokens, or `tomorrow`, books ahead (source BOOKED).
+ */
+export const BookingDay = z.enum(['today', 'tomorrow']);
+export type BookingDay = z.infer<typeof BookingDay>;
+
 export const CreateTokenInput = z.object({
   patientName: PatientName,
   patientPhone: PhoneSchema,
   otpTicket: z.string().optional(),
+  day: BookingDay.default('today'),
 });
 export type CreateTokenInput = z.infer<typeof CreateTokenInput>;
 

@@ -81,6 +81,16 @@ export function isAcceptingTokens(
   return { ok: false, reason: 'NO_HOURS' }; // unreachable while hours is non-empty
 }
 
+/**
+ * The instant the doctor's first session starts on a clinic-local date (a `clinicToday`-style
+ * Date at UTC midnight), or null when there is no session that weekday (D-40).
+ */
+export function firstSessionStart(hours: Session[], tz: string, date: Date): Date | null {
+  const [first] = sessionsOn(hours, date.getUTCDay());
+  if (!first) return null;
+  return atLocal(date.toISOString().slice(0, 10), 0, hhmmToMinutes(first.startTime), tz);
+}
+
 function sessionsOn(hours: Session[], weekday: number): Session[] {
   return hours
     .filter((h) => h.weekday === weekday)

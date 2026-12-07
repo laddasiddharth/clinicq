@@ -19,19 +19,26 @@ export interface DoctorRef {
  * Run it inside the caller's transaction (e.g. token issuing) or use `openToday`.
  */
 export async function getOrCreateToday(tx: Tx, ref: DoctorRef, now: Date = new Date()) {
-  const today = clinicToday(ref.timezone, now);
-  await closeStaleDays(tx, ref.doctorId, today, now);
+  return getOrCreateDay(tx, ref, clinicToday(ref.timezone, now), now);
+}
+
+/**
+ * The queue for a doctor on a clinic-local `date` (today, or a later day for bookings, D-40),
+ * created on first use. Days before today are closed first, exactly as for today (D-11).
+ */
+export async function getOrCreateDay(tx: Tx, ref: DoctorRef, date: Date, now: Date = new Date()) {
+  await closeStaleDays(tx, ref.doctorId, clinicToday(ref.timezone, now), now);
 
   // Dates and times go in as UTC text (see db/sql.ts), never as JS Dates.
   await tx.$executeRaw`
     INSERT INTO queue_days
       (id, doctor_id, date, status, current_token_no, last_token_no, version, created_at)
-    VALUES (gen_random_uuid()::text, ${ref.doctorId}, ${sqlDate(today)}::date, 'OPEN', 0, 0, 0,
+    VALUES (gen_random_uuid()::text, ${ref.doctorId}, ${sqlDate(date)}::date, 'OPEN', 0, 0, 0,
       ${sqlTimestamp(now)}::timestamp)
     ON CONFLICT (doctor_id, date) DO NOTHING`;
 
   return tx.queueDay.findUniqueOrThrow({
-    where: { doctorId_date: { doctorId: ref.doctorId, date: today } },
+    where: { doctorId_date: { doctorId: ref.doctorId, date } },
   });
 }
 

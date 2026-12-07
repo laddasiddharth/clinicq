@@ -31,6 +31,16 @@ export function clinicToday(tz: string, now: Date = new Date()): Date {
   return new Date(`${clinicNow(tz, now).date}T00:00:00.000Z`);
 }
 
+/** A `clinicToday`-style date moved by whole days (stays at UTC midnight). */
+export function addDays(date: Date, days: number): Date {
+  return new Date(date.getTime() + days * 24 * 60 * 60 * 1000);
+}
+
+/** Tomorrow's clinic-local date, the day patients may book ahead for (D-40). */
+export function clinicTomorrow(tz: string, now: Date = new Date()): Date {
+  return addDays(clinicToday(tz, now), 1);
+}
+
 /** Minutes from `now` until a clinic-local "HH:mm" today. Negative if already passed. */
 export function minutesUntil(tz: string, hhmm: string, now: Date = new Date()): number {
   return hhmmToMinutes(hhmm) - clinicNow(tz, now).minuteOfDay;

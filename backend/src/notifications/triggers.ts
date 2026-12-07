@@ -1,5 +1,6 @@
 import { prisma } from '../db/prisma';
 import { logger } from '../lib/logger';
+import { clinicToday } from '../lib/time';
 import { compareCallOrder } from '../modules/queues/queues.order';
 import { enqueueNotify, type NotifyJob } from './retry';
 
@@ -9,6 +10,8 @@ export const ALMOST_TURN_AHEAD = 2;
 export interface TriggerDeps {
   /** Where claimed notifications go. Default: `enqueueNotify` (in-process retry loop). */
   enqueue?: (job: Omit<NotifyJob, 'attempt'>) => void;
+  /** Clock for "is this today's queue" (tests). */
+  now?: Date;
 }
 
 /**
@@ -22,9 +25,16 @@ export async function checkAlmostTurn(queueDayId: string, deps: TriggerDeps = {}
 
   const queue = await prisma.queueDay.findUnique({
     where: { id: queueDayId },
-    select: { status: true },
+    select: {
+      status: true,
+      date: true,
+      doctor: { select: { clinic: { select: { timezone: true } } } },
+    },
   });
   if (queue?.status !== 'OPEN') return [];
+  // Only today's queue: a booking for tomorrow must not text anyone tonight (D-40).
+  if (queue.date.getTime() !== clinicToday(queue.doctor.clinic.timezone, deps.now).getTime())
+    return [];
 
   const line = await prisma.token.findMany({
     where: { queueDayId, status: { in: ['WAITING', 'CALLED'] } },

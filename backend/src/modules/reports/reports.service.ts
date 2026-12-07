@@ -4,6 +4,8 @@
  *
  * - Days are queue days (clinic-local `queue_days.date`); every date in the range is listed.
  * - Peak hours bucket `created_at` (stored as UTC `timestamp`) by clinic-local hour.
+ * - BOOKED tokens (D-40) count as seen / no-show / cancelled, but not in waits, estimate error
+ *   or peak hours: they were taken hours before the patient arrived.
  * - Totals average over tokens, not over days.
  */
 import type { ReportDay, ReportsQuery, ReportsResponse } from '@clinicq/shared';
@@ -15,7 +17,9 @@ import { clinicNow } from '../../lib/time';
 /** A token that was skipped and never seen: still SKIPPED, or cancelled by day-end cleanup. */
 const NO_SHOW = Prisma.sql`t.skipped_at IS NOT NULL AND t.done_at IS NULL
   AND t.status IN ('SKIPPED', 'CANCELLED')`;
-const WAIT_MIN = Prisma.sql`EXTRACT(EPOCH FROM (t.called_at - t.created_at)) / 60`;
+/** Minutes from token to call; NULL for a booked token, whose creation isn't its arrival. */
+const WAIT_MIN = Prisma.sql`CASE WHEN t.source = 'BOOKED' THEN NULL
+  ELSE EXTRACT(EPOCH FROM (t.called_at - t.created_at)) / 60 END`;
 const CONSULT_MIN = Prisma.sql`EXTRACT(EPOCH FROM (t.done_at - t.started_at)) / 60`;
 /** Rounded to 1 decimal; NULL stays NULL. */
 const round1 = (expr: Prisma.Sql) => Prisma.sql`ROUND((${expr})::numeric, 1)::float8`;
@@ -84,7 +88,7 @@ export async function getReport(
       WITH t AS (${scoped})
       SELECT h.hour::int AS "hour", COUNT(t.id)::int AS "tokens"
       FROM generate_series(0, 23) AS h(hour)
-      LEFT JOIN t ON EXTRACT(HOUR FROM (t.created_at AT TIME ZONE 'UTC')
+      LEFT JOIN t ON t.source <> 'BOOKED' AND EXTRACT(HOUR FROM (t.created_at AT TIME ZONE 'UTC')
         AT TIME ZONE ${clinic.timezone}) = h.hour
       GROUP BY h.hour
       ORDER BY h.hour`,

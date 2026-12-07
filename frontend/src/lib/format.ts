@@ -30,6 +30,16 @@ export function formatDayTime(iso: string): string {
   });
 }
 
+/** "Friday 4 Dec" for a clinic-local date "yyyy-MM-dd" (a token's day, D-40). */
+export function formatDate(ymd: string): string {
+  return new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-IN', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  });
+}
+
 /** "1 person" / "3 people". */
 export function people(n: number): string {
   return n === 1 ? '1 person' : `${n} people`;

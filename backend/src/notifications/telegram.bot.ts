@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { prisma } from '../db/prisma';
 import { logger } from '../lib/logger';
-import { clinicToday } from '../lib/time';
+import { addDays, clinicToday } from '../lib/time';
 import { countAhead } from '../modules/queues/queues.estimate';
 import { almostTurnMessage } from './templates';
 import { ALMOST_TURN_AHEAD } from './triggers';
@@ -95,8 +95,10 @@ async function linkToken(payload: string, chatId: number): Promise<string> {
   if (!token) return notFound;
 
   const { queueDay } = token;
-  const today = clinicToday(queueDay.doctor.clinic.timezone).getTime();
-  if (queueDay.date.getTime() !== today || !ACTIVE.has(token.status)) {
+  // Today's tokens, and tomorrow's booked ones (D-40): alerts start on the day.
+  const today = clinicToday(queueDay.doctor.clinic.timezone);
+  const day = queueDay.date.getTime();
+  if (day < today.getTime() || day > addDays(today, 1).getTime() || !ACTIVE.has(token.status)) {
     return `Token ${token.tokenNo} is no longer active, so there is nothing to alert you about.`;
   }
 
@@ -109,6 +111,10 @@ async function linkToken(payload: string, chatId: number): Promise<string> {
   if (token.status === 'CALLED') return `${who}: it's your turn now. Please go in.`;
   if (token.status === 'SKIPPED') {
     return `${who}: you missed your turn. Please speak to the reception desk.`;
+  }
+
+  if (day > today.getTime()) {
+    return `${who}: booked for tomorrow and linked. I'll message you here tomorrow when it's almost your turn. Send /stop to turn alerts off.`;
   }
 
   const line = await prisma.token.findMany({
