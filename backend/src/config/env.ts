@@ -31,6 +31,11 @@ export const EnvSchema = z
     OTP_TICKET_SECRET: optional(z.string()),
     NOTIFIER: z.enum(['console', 'telegram', 'msg91']).default('console'),
     TELEGRAM_BOT_TOKEN: optional(z.string()),
+    /** Housekeeping jobs (4.5, D-38): close stale queues, retention. Off: `false`. */
+    JOBS_ENABLED: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((v) => v === 'true'),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
   })
   .superRefine((e, ctx) => {

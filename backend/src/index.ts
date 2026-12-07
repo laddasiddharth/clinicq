@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { createApp } from './app';
 import { env } from './config/env';
 import { prisma } from './db/prisma';
+import { startJobs } from './jobs/scheduler';
 import { logger } from './lib/logger';
 import { startTelegramPolling } from './notifications/telegram.bot';
 import { attachRealtime } from './realtime/io';
@@ -17,6 +18,9 @@ const telegram =
     ? startTelegramPolling(env.TELEGRAM_BOT_TOKEN)
     : null;
 
+// Housekeeping (4.5, D-38). Safe on several instances: each run takes an advisory lock.
+const stopJobs = env.JOBS_ENABLED ? startJobs() : null;
+
 httpServer.listen(env.PORT, () => {
   logger.info(`ClinicQ backend listening on http://localhost:${env.PORT}`);
 });
@@ -24,6 +28,7 @@ httpServer.listen(env.PORT, () => {
 async function shutdown(signal: string) {
   logger.info(`${signal} received, shutting down`);
   io.close();
+  await stopJobs?.();
   await telegram?.stop();
   httpServer.close();
   await prisma.$disconnect();

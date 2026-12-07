@@ -110,7 +110,7 @@ Telegram (3.5, D-34): with `NOTIFIER=telegram` the backend long-polls the bot (`
 ## Day boundary (D-10, D-11)
 
 - QueueDay created lazily on first token (or first staff open) for `clinicToday(tz)`.
-- Cleanup: on the first request touching a doctor on a new date, close any older OPEN/PAUSED queue days (WAITING → CANCELLED, CALLED → DONE, status → CLOSED). Plus an optional `node-cron` job at 23:59 clinic time in Phase 4.
+- Cleanup: on the first request touching a doctor on a new date, close any older OPEN/PAUSED queue days (WAITING → CANCELLED, CALLED → DONE, status → CLOSED). Plus a `node-cron` sweep every 5 min that closes past days in each clinic's time zone, and nightly phone/OTP retention, each under an advisory lock (D-38, `backend/src/jobs/`).
 
 ## Deploy (Phase 5)
 
