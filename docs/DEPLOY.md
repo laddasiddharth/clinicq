@@ -2,6 +2,8 @@
 
 The backend (Render) and the frontend (Vercel) deploy independently. The database is Neon. Phase 5.1 tasks fill this in one piece at a time.
 
+**Order the first time:** backend on Render → frontend on Vercel → put the Vercel URL into Render's `WEB_ORIGIN` / `WEB_URL` → copy Render's generated `PROXY_SECRET` into Vercel → redeploy both.
+
 ## Backend on Render
 
 The service is defined in [`render.yaml`](../render.yaml) (a Render Blueprint).
@@ -41,3 +43,30 @@ The service is defined in [`render.yaml`](../render.yaml) (a Render Blueprint).
 - **WebSockets** work on Render web services without any setting. Use one instance: Socket.IO's polling fallback needs sticky sessions, which Render doesn't have (D-39). For several instances set `REDIS_URL` on each and `TELEGRAM_POLLING=false` on all but one.
 - **Health check** `/health` (process only). Point the uptime monitor at `/health/db` (D-42).
 - **Deploys** happen on every push to `main` that touches `backend/`, `packages/shared/` or the lockfile (`buildFilter`).
+
+## Frontend on Vercel
+
+1. Vercel → **Add New → Project** → import the GitHub repo.
+2. Project settings:
+   | Setting                 | Value                                                                                             |
+   | ----------------------- | ------------------------------------------------------------------------------------------------- |
+   | Root Directory          | `frontend` (leave "Include files outside the root directory" on: `packages/shared` is outside it) |
+   | Framework               | Next.js (detected)                                                                                |
+   | Install / Build command | defaults. Vercel sees the npm workspace and installs from the repo root with the root lockfile    |
+   | Node.js version         | 24.x (matches `.nvmrc`)                                                                           |
+3. Environment variables (Production; add the same to Preview if you use previews):
+   | Key                      | Value                                                                                                                                   |
+   | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+   | `API_ORIGIN`             | Render URL, e.g. `https://clinicq-api.onrender.com`. `/api/*` is rewritten there (D-13); server components call it directly             |
+   | `NEXT_PUBLIC_SOCKET_URL` | the same Render URL. Sockets go straight to Render                                                                                      |
+   | `NEXT_PUBLIC_WEB_URL`    | the Vercel URL (or custom domain): QR poster and patient links                                                                          |
+   | `PROXY_SECRET`           | the value Render generated (Render → service → Environment). Without it every visitor shares one IP in the backend's rate limits (D-43) |
+4. Deploy, then set Render's `WEB_ORIGIN` and `WEB_URL` to this URL (Render redeploys on save).
+5. Check it: open `/login`, sign in, open `/panel`: no yellow "Reconnecting…" / red "Offline" banner stays up (the socket connected through CORS). Open `/c/<slug>` on a phone and take a token.
+
+### Things to know
+
+- **`NEXT_PUBLIC_*` and `API_ORIGIN` are fixed at build time** (inlined into the bundle / baked into the rewrite table). After changing one, redeploy. `PROXY_SECRET` is read at request time.
+- **Preview deployments** have their own URLs, which the backend's CORS (`WEB_ORIGIN`, one origin) doesn't allow: pages load and REST works through the rewrite, but live updates don't connect. Test live features on the production URL.
+- **Staff cookies** are first-party: the browser only ever talks to the Vercel domain for `/api` (D-13). The socket authenticates with a ticket, not the cookie (D-21).
+- **Rate limits look global** (everyone gets 429 together): `PROXY_SECRET` is missing or differs between Vercel and Render.

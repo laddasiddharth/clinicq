@@ -7,6 +7,7 @@ import { env } from './config/env';
 import { prisma } from './db/prisma';
 import { AppError } from './lib/errors';
 import { logger } from './lib/logger';
+import { trustedClientIp } from './middleware/clientIp';
 import { errorHandler, notFoundHandler } from './middleware/error';
 import type { RateLimitOptions } from './middleware/rateLimit';
 import { createAuthRouter } from './modules/auth/auth.routes';
@@ -27,6 +28,8 @@ export interface AppOptions {
   dbPing?: () => Promise<unknown>;
   /** `/health/db` answers 503 when the ping takes longer than this (D-42). */
   dbPingTimeoutMs?: number;
+  /** Shared with the frontend's proxy.ts: trust its client-IP header (D-43). */
+  proxySecret?: string;
 }
 
 const defaultDbPing = () => prisma.$queryRaw`SELECT 1`;
@@ -37,11 +40,13 @@ export function createApp({
   requireOtp = env.REQUIRE_OTP,
   dbPing = defaultDbPing,
   dbPingTimeoutMs = 2000,
+  proxySecret = env.PROXY_SECRET,
 }: AppOptions = {}) {
   const app = express();
 
   app.set('trust proxy', 1); // behind Render / Vercel rewrites: real client IP for rate limits
   app.disable('x-powered-by');
+  app.use(trustedClientIp(proxySecret)); // before logging and every rate limiter (D-43)
   app.use(helmet());
   app.use(cors({ origin: env.WEB_ORIGIN, credentials: true }));
   app.use(express.json({ limit: '100kb' }));

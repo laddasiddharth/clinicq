@@ -43,6 +43,9 @@ services:
         generateValue: true
       - key: OTP_TICKET_SECRET
         generateValue: true
+      # Copy this generated value into Vercel's PROXY_SECRET (D-43).
+      - key: PROXY_SECRET
+        generateValue: true
       # Pilot without SMS (D-41): Telegram alerts, no phone codes.
       - key: NOTIFIER
         value: telegram

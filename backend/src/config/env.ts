@@ -45,6 +45,8 @@ export const EnvSchema = z
       .enum(['true', 'false'])
       .default('true')
       .transform((v) => v === 'true'),
+    /** Shared with the frontend (Vercel): trust its x-clinicq-client-ip header (D-43). */
+    PROXY_SECRET: optional(z.string().min(32, 'PROXY_SECRET must be at least 32 characters')),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
   })
   .superRefine((e, ctx) => {
