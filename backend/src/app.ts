@@ -12,6 +12,7 @@ import { createClinicsRouter } from './modules/clinics/clinics.routes';
 import { createDoctorsRouter } from './modules/doctors/doctors.routes';
 import { createPublicRouter } from './modules/public/public.routes';
 import { createQueuesRouter } from './modules/queues/queues.routes';
+import { createReportsRouter } from './modules/reports/reports.routes';
 import { createStaffRouter } from './modules/staff/staff.routes';
 import { createTokensRouter } from './modules/tokens/tokens.routes';
 
@@ -40,6 +41,7 @@ export function createApp({ rateLimits = {}, requireOtp = env.REQUIRE_OTP }: App
 
   app.use('/auth', createAuthRouter(rateLimits));
   app.use('/public', createPublicRouter(rateLimits, { requireOtp }));
+  app.use('/clinics/me/reports', createReportsRouter());
   app.use('/clinics', createClinicsRouter(rateLimits));
   app.use('/doctors', createDoctorsRouter());
   app.use('/queues', createQueuesRouter());

@@ -173,6 +173,9 @@ describeDb('tenant isolation', () => {
         'POST /tokens/:id/done',
         'GET /auth/me',
         'GET /clinics/me',
+        'GET /clinics/me/reports',
+        'POST /doctors/:id/absent',
+        'POST /staff/:id/password',
       ]),
     );
     // Public routes must not be mistaken for staff ones, and vice versa.

@@ -9,3 +9,4 @@ export * from './utils/mask';
 export * from './schemas/clinic';
 export * from './utils/slug';
 export * from './schemas/admin';
+export * from './schemas/reports';

@@ -99,17 +99,21 @@ Queue action errors (all 409 unless noted): `STALE_STATE` (`details.snapshot` = 
 | DELETE | `/staff/:id` | — | OWNER. Deactivate (never deleted). Not yourself (403). 200 `{ member }` |
 | POST | `/staff/:id/password` | **ResetPasswordInput** `{ password }` (8–200) | OWNER, not yourself (403). Ends every older session of that account. 204 |
 | GET | `/clinics/me/qr` | — | PNG/SVG of `${WEB_URL}/c/${slug}` |
-| GET | `/clinics/me/reports?from=YYYY-MM-DD&to=YYYY-MM-DD&doctorId?` | — | see below |
+| GET | `/clinics/me/reports?from=YYYY-MM-DD&to=YYYY-MM-DD&doctorId?` | **ReportsQuery** | OWNER. **ReportsResponse**, see below. 400 reversed range, > 366 days, `to` after clinic today, bad date; 404 doctor of another clinic (D-37) |
 
-Reports response:
+Reports response (**ReportsResponse**, D-37):
 ```ts
-{ days: { date: string; served: number; noShows: number; cancelled: number;
-          avgWaitMin: number; avgConsultMin: number }[];
-  peakHours: { hour: number; tokens: number }[];   // clinic-local hour, by createdAt
-  totals: { served; noShowRate; avgWaitMin; avgConsultMin; estimateErrorMin } }
+{ range: { from: string; to: string; doctorId: string | null };
+  days: { date: string; served: number; noShows: number; cancelled: number;
+          avgWaitMin: number | null; avgConsultMin: number | null }[];   // every date, oldest first
+  peakHours: { hour: number; tokens: number }[];   // 0–23, clinic-local hour of createdAt
+  totals: { served; noShows; cancelled; noShowRate: number | null /* 0–1 */;
+            avgWaitMin; avgConsultMin; estimateErrorMin } }       // minutes: 1 decimal or null
 ```
-- wait = `calledAt − createdAt`; consult = `doneAt − startedAt`; no-show = ended SKIPPED.
-- `estimateErrorMin`: mean |estimated mid-point at creation − actual wait| — store `estimatedWaitMin` on token at creation (column `estimated_wait_min`). This is your resume metric.
+- Day = the queue's clinic-local date. served = DONE; no-show = skipped and never done (still SKIPPED, or CANCELLED by day-end cleanup D-11); cancelled = CANCELLED and never skipped. `noShowRate` = noShows / (served + noShows).
+- wait = `calledAt − createdAt` (every called token); consult = `doneAt − startedAt`. Totals average over tokens, not days.
+- `estimateErrorMin`: mean |`estimated_wait_min` (midpoint stored at creation) − actual wait| over called tokens with an estimate. This is your resume metric.
+- Aggregates only: no names, phones or token ids. The page's CSV is built in the browser from `days`.
 
 ## Socket.IO
 
