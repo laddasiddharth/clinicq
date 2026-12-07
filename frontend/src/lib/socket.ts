@@ -121,9 +121,12 @@ async function createSocket(): Promise<AppSocket> {
   });
   window.addEventListener('offline', markDown);
   window.addEventListener('online', () => {
-    if (socket.connected) return markUp();
+    // Always start a fresh connection: after a silent drop the old socket can still look
+    // connected until its heartbeat times out, and it missed every update meanwhile. The new
+    // connection re-joins, and each room re-fetches over REST (`onResync`).
     setState('reconnecting');
     markDown();
+    if (socket.connected) socket.disconnect();
     socket.connect();
   });
   return socket;

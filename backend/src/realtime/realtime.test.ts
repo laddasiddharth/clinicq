@@ -131,6 +131,10 @@ describeDb('realtime', () => {
     expect(res.status).toBe(201);
   }
 
+  it('heartbeat notices a silent drop within 15 s, not the default 45 s (D-22)', () => {
+    expect(io.engine.opts).toMatchObject({ pingInterval: 10_000, pingTimeout: 5_000 });
+  });
+
   it('call-next over REST reaches the public and staff rooms within 1 s; public has no names or phones', async () => {
     const { doctor, cookie, staff, queueDayId } = await setup();
     await takeToken(doctor.id, 1);

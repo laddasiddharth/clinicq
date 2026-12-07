@@ -77,6 +77,9 @@ export function attachRedisAdapter(io: RealtimeServer, url: string): RedisAdapte
   };
 }
 
+/** Socket.IO heartbeat (D-22): ping every 10 s, a socket silent for 5 s more is dead. */
+export const HEARTBEAT = { intervalMs: 10_000, timeoutMs: 5_000 } as const;
+
 /** Attach Socket.IO to the HTTP server and make it the one `broadcast.ts` emits on. */
 export function attachRealtime(
   httpServer: HttpServer,
@@ -84,6 +87,10 @@ export function attachRealtime(
 ): RealtimeServer & { redisAdapter?: RedisAdapterHandle } {
   const io: RealtimeServer & { redisAdapter?: RedisAdapterHandle } = new Server(httpServer, {
     cors: { origin: env.WEB_ORIGIN, credentials: true },
+    // D-22: a silent drop (Wi-Fi gone, no TCP close) is noticed within ~15 s, not the
+    // default 45 s, so the page shows "Reconnecting…" instead of stale numbers.
+    pingInterval: HEARTBEAT.intervalMs,
+    pingTimeout: HEARTBEAT.timeoutMs,
   });
   if (redisUrl) io.redisAdapter = attachRedisAdapter(io, redisUrl);
 
