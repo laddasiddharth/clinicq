@@ -84,6 +84,8 @@ Other details:
 - **Recall (D-02):** a skipped patient who comes back goes in next, without ever having two CALLED tokens.
 - **End of day:** queues of past days close themselves; leftover WAITING tokens are cancelled (D-11, D-38).
 - **Data retention:** phone numbers older than 90 days are redacted every night (D-38).
+- **"Now serving"** on the patient's page and the TV is the patient with the doctor right now; between patients both show "—". After a doctor's last session the TV says "Closed for today".
+- **Big actions ask first:** Close day and Absent today open a confirmation inside the page (keyboard shortcuts pause while it is open), so they also work in browsers that block pop-ups.
 
 ## Architecture
 
@@ -214,9 +216,10 @@ Each queue has **two Socket.IO rooms** (D-05), because patients' browsers must n
 
 - **Clinic isolation:** every staff query filters by the signed-in staff member's clinic, through the helpers in [scopeClinic.ts](backend/src/middleware/scopeClinic.ts). A `clinicId` in a request body is never trusted. Ids from another clinic answer `404`, not `403`, so they can't be probed (D-15), and isolation tests prove it.
 - **No full phone numbers in public payloads:** they are masked (`98xxxxx123`), and public rooms carry counts and token numbers only.
-- **Patients have no accounts:** the token's random UUID in `/t/[tokenId]` is the credential for viewing and cancelling it (D-09). "Find my token" always needs a verified phone (D-33).
+- **Patients have no accounts:** the token's random UUID in `/t/[tokenId]` is the credential for viewing and cancelling it (D-09). "Find my token" always needs a verified phone (D-33). Token and staff pages are sent with `X-Robots-Tag: noindex` and listed in `robots.txt`, so a posted link doesn't end up in search results.
 - **OTPs** are stored only as hashes and never logged. Rate limits cover token creation, OTP sends and signup (D-12, D-35).
 - **Staff sessions:** a JWT in an `httpOnly` cookie, valid for 12 hours (one shift). The backend re-reads the staff row on every request, so a password reset or a deactivated account takes effect at once (D-36).
+- **Browser headers:** both apps send `nosniff`, a strict referrer policy and a no-framing rule (`X-Frame-Options: DENY` on the frontend, Helmet's CSP on the backend), so the staff panel can't be embedded in another site.
 - **Behind the `/api` rewrite:** the real visitor IP is only trusted when Vercel's proxy sends it with a shared secret (D-43).
 - **Error tracking (Sentry)** reports errors only, and phone numbers, token ids and JWTs are scrubbed before anything leaves (D-45).
 
@@ -343,7 +346,7 @@ npm run format                                  # Prettier
 | `frontend` | outbox prediction and replay, formatting, translations (every key and placeholder present in `en`, `te` and `hi`)                                               |
 | `e2e`      | the whole path in Chrome, below                                                                                                                                 |
 
-At the time of writing that is 36 shared, 299 backend and 427 frontend tests, plus the end-to-end test. The 4 skipped backend tests are the Redis scale-out ones; they run when `REDIS_URL_TEST` is set.
+At the time of writing that is 36 shared, 300 backend and 427 frontend tests, plus the end-to-end test. The 4 skipped backend tests are the Redis scale-out ones; they run when `REDIS_URL_TEST` is set.
 
 - Backend tests use Vitest and Supertest over real HTTP against `DATABASE_URL_TEST`; `beforeEach` truncates the tables. Concurrency tests fire real parallel requests with `Promise.all`.
 - DB tests are skipped when `DATABASE_URL_TEST` is empty; CI always runs them with a Postgres service container.
