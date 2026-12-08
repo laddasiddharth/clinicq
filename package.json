@@ -4,7 +4,8 @@
   "workspaces": [
     "packages/*",
     "backend",
-    "frontend"
+    "frontend",
+    "e2e"
   ],
   "engines": {
     "node": ">=22"
@@ -15,6 +16,7 @@
     "lint": "eslint . && npm -w frontend run lint",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
+    "e2e": "npm -w e2e run e2e",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

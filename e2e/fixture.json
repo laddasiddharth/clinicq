@@ -1,0 +1,6 @@
+{
+  "clinic": { "name": "E2E Clinic", "slug": "e2e-clinic" },
+  "doctor": { "name": "Dr. E2E" },
+  "reception": { "email": "reception@e2e.test", "password": "e2e-reception-password" },
+  "patient": { "name": "Asha E2E", "phone": "9000012345" }
+}

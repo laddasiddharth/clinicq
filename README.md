@@ -2,6 +2,10 @@
 
 Real-time clinic queue and token system. Patients scan a QR code, take a token and watch their live position on their phone; reception runs the queue from a panel; a TV in the waiting room shows the current token.
 
+## End-to-end test
+
+`npm run e2e` drives the whole path in Chrome: a patient takes a token with an OTP, a receptionist in a second browser calls them, and the patient's page shows "It's your turn" without a reload, then "done". It runs the built apps (`npm run build` first, `npm run dev` stopped) against `DATABASE_URL_TEST`, which it empties. CI runs it on every push (D-48).
+
 The full README (screenshots, architecture, concurrency approach, pilot results) comes in Phase 5.8. Development setup and commands are in [CLAUDE.md](CLAUDE.md); deploying is in [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Performance

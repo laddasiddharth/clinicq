@@ -17,7 +17,8 @@
     "db:studio": "prisma studio",
     "db:reset": "prisma migrate reset",
     "db:test:migrate": "node scripts/migrate-test.mjs",
-    "scaleout": "node scripts/scaleout.mjs"
+    "scaleout": "node scripts/scaleout.mjs",
+    "e2e:seed": "tsx scripts/e2e-seed.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

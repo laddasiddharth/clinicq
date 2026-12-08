@@ -18,6 +18,15 @@ describe('env notifier settings (D-30)', () => {
     ).toBe(true);
   });
 
+  it('allows the test notifier only with NODE_ENV=test (D-48)', () => {
+    expect(EnvSchema.safeParse({ ...base, NODE_ENV: 'test', NOTIFIER: 'test' }).success).toBe(true);
+    for (const NODE_ENV of ['development', 'production']) {
+      const res = EnvSchema.safeParse({ ...base, NODE_ENV, NOTIFIER: 'test' });
+      expect(res.success).toBe(false);
+      expect(JSON.stringify(res.error?.issues)).toContain('NODE_ENV=test');
+    }
+  });
+
   it('refuses msg91 until it is implemented', () => {
     const res = EnvSchema.safeParse({ ...base, NOTIFIER: 'msg91' });
     expect(res.success).toBe(false);

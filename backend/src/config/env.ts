@@ -29,7 +29,8 @@ export const EnvSchema = z
     OTP_PEPPER: optional(z.string()),
     /** Signs OTP tickets. Required (32+ chars) in production; JWT_SECRET elsewhere. */
     OTP_TICKET_SECRET: optional(z.string()),
-    NOTIFIER: z.enum(['console', 'telegram', 'msg91']).default('console'),
+    /** `test` keeps messages in memory for end-to-end tests; NODE_ENV=test only (D-48). */
+    NOTIFIER: z.enum(['console', 'telegram', 'msg91', 'test']).default('console'),
     TELEGRAM_BOT_TOKEN: optional(z.string()),
     /** Long-poll the bot in this process (D-34). With several instances: true on exactly one (D-39). */
     TELEGRAM_POLLING: z
@@ -67,6 +68,14 @@ export const EnvSchema = z
         code: 'custom',
         path: ['NOTIFIER'],
         message: 'NOTIFIER=msg91 is not implemented yet (Phase 3.5); use console or telegram',
+      });
+    }
+    // D-48: the test notifier puts codes on an HTTP endpoint; it must never run for real.
+    if (e.NOTIFIER === 'test' && e.NODE_ENV !== 'test') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['NOTIFIER'],
+        message: 'NOTIFIER=test is only allowed with NODE_ENV=test (end-to-end tests)',
       });
     }
     const production = e.NODE_ENV === 'production';

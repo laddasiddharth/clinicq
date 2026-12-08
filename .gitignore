@@ -13,3 +13,6 @@ next-env.d.ts
 *.log
 .vercel
 .claude/settings.local.json
+# Playwright (e2e/)
+test-results/
+playwright-report/

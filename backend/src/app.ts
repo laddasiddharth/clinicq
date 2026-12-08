@@ -18,6 +18,9 @@ import { createQueuesRouter } from './modules/queues/queues.routes';
 import { createReportsRouter } from './modules/reports/reports.routes';
 import { createStaffRouter } from './modules/staff/staff.routes';
 import { createTokensRouter } from './modules/tokens/tokens.routes';
+import { getNotifier } from './notifications/notifier';
+import { isOutbox, type OutboxNotifier } from './notifications/outbox';
+import { createOutboxRouter } from './notifications/outbox.routes';
 
 export interface AppOptions {
   /** Tests that fire many requests from one IP pass `{ enabled: false }`. */
@@ -30,6 +33,14 @@ export interface AppOptions {
   dbPingTimeoutMs?: number;
   /** Shared with the frontend's proxy.ts: trust its client-IP header (D-43). */
   proxySecret?: string;
+  /** Serve `GET /test/outbox` from this notifier. Default: the env's, if NOTIFIER=test (D-48). */
+  outbox?: OutboxNotifier;
+}
+
+function envOutbox(): OutboxNotifier | undefined {
+  if (env.NOTIFIER !== 'test') return undefined;
+  const notifier = getNotifier();
+  return isOutbox(notifier) ? notifier : undefined;
 }
 
 const defaultDbPing = () => prisma.$queryRaw`SELECT 1`;
@@ -41,6 +52,7 @@ export function createApp({
   dbPing = defaultDbPing,
   dbPingTimeoutMs = 2000,
   proxySecret = env.PROXY_SECRET,
+  outbox = envOutbox(),
 }: AppOptions = {}) {
   const app = express();
 
@@ -87,6 +99,7 @@ export function createApp({
   app.use('/queues', createQueuesRouter());
   app.use('/staff', createStaffRouter());
   app.use('/tokens', createTokensRouter());
+  if (outbox) app.use('/test', createOutboxRouter(outbox)); // end-to-end tests only (D-48)
 
   app.use(notFoundHandler);
   app.use(errorHandler);

@@ -38,3 +38,7 @@ export type OtpInvalidReason =
 /** POST /public/clinics/:slug/find-tokens — "Find my token" (Phase 3.4, D-33). */
 export const FindTokensInput = z.object({ otpTicket: z.string().min(1) });
 export type FindTokensInput = z.infer<typeof FindTokensInput>;
+
+/** GET /test/outbox — messages the test notifier "sent" (end-to-end tests only, D-48). */
+export const OutboxQuery = z.object({ to: PhoneSchema });
+export type OutboxQuery = z.infer<typeof OutboxQuery>;

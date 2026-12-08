@@ -1,8 +1,9 @@
 import { env } from '../config/env';
 import { createConsoleNotifier } from './console';
+import { createOutboxNotifier } from './outbox';
 import { createTelegramNotifier } from './telegram';
 
-export type NotifyChannel = 'console' | 'telegram' | 'msg91';
+export type NotifyChannel = 'console' | 'telegram' | 'msg91' | 'test';
 
 /** What a message is, for logs that must not contain its text (D-30). */
 export type NotifyKind = 'ALMOST_TURN' | 'OTP';
@@ -37,6 +38,9 @@ function fromEnv(): Notifier {
       throw new Error('NOTIFIER=msg91 is not implemented yet');
     case 'console':
       return createConsoleNotifier({ production: env.NODE_ENV === 'production' });
+    case 'test':
+      // Env validation allows it only with NODE_ENV=test (D-48).
+      return createOutboxNotifier();
   }
 }
 

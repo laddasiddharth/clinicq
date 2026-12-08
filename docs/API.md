@@ -50,6 +50,12 @@ interface TokenView {                    // GET /public/tokens/:id
 | GET | `/health` | 200 `{ ok: true }` — the process is up. Never touches the database. Render's health check |
 | GET | `/health/db` | 200 `{ ok: true, db: 'up' }` after `SELECT 1`; 503 `DB_UNAVAILABLE` when the ping fails or takes over 2 s (the cause is logged, not returned). `Cache-Control: no-store`. The uptime monitor's check |
 
+## Test only (NOTIFIER=test, which needs NODE_ENV=test; D-48)
+
+| Method | Path | Response |
+|---|---|---|
+| GET | `/test/outbox?to=<phone>` (**OutboxQuery**) | 200 `{ messages: { to, message, kind, sentAt }[] }`, oldest first: what the test notifier "sent" to that number (OTP codes included). `Cache-Control: no-store`. 400 bad phone. The route does not exist on any other server (404) |
+
 ## Auth
 
 `StaffProfile = { id, name, email, role, clinicId, clinicName, clinicSlug, doctorId }` (`packages/shared/src/schemas/auth.ts`).
