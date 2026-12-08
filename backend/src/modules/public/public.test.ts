@@ -5,7 +5,7 @@ import type {
   TokenView,
 } from '@clinicq/shared';
 import request from 'supertest';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { describeDb, resetDb } from '../../../test/db';
 import { createClinic, createDoctor, createStaff } from '../../../test/factories';
 import { loginAs, phone } from '../../../test/http';
@@ -108,6 +108,30 @@ describeDb('public reads', () => {
       expect.objectContaining({ id: doctor.id, isOpenNow: true, waitingCount: 2 }),
     ]);
     expect(JSON.stringify(body)).not.toMatch(/Patient|9000/);
+  });
+
+  it('clinic page: served from a 30 s cache (D-46)', async () => {
+    const clinic = await createClinic('Sunrise Clinic');
+    const get = () => request(app).get(`/public/clinics/${clinic.slug}`);
+    expect((await get()).body.clinic.name).toBe('Sunrise Clinic');
+
+    await prisma.clinic.update({ where: { id: clinic.id }, data: { name: 'Renamed' } });
+    expect((await get()).body.clinic.name).toBe('Sunrise Clinic');
+  });
+
+  it('clinic page: a queue change of that clinic refreshes it at once (D-46)', async () => {
+    const { clinic, doctor } = await clinicWithTokens(1);
+    const waiting = async () =>
+      ((await request(app).get(`/public/clinics/${clinic.slug}`)).body as PublicClinicResponse)
+        .doctors[0]!.waitingCount;
+    expect(await waiting()).toBe(1);
+
+    const res = await request(app)
+      .post(`/public/doctors/${doctor.id}/tokens`)
+      .send({ patientName: 'Patient 2', patientPhone: phone(2) });
+    expect(res.status).toBe(201);
+    // Dropped right after the commit, fire-and-forget like the broadcast (D-20).
+    await vi.waitFor(async () => expect(await waiting()).toBe(2));
   });
 
   it('clinic page: unknown slug → 404', async () => {

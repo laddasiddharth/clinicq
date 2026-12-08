@@ -13,7 +13,12 @@ import { notFound } from '../../lib/errors';
 import { createRateLimiter, type RateLimitOptions } from '../../middleware/rateLimit';
 import { routeParam } from '../../lib/params';
 import { cancelTokenByPatient, issueToken } from '../tokens/tokens.service';
-import { findTokensForPhone, getDisplay, getPublicClinic, getTokenView } from './public.service';
+import {
+  findTokensForPhone,
+  getDisplay,
+  getPublicClinicCached,
+  getTokenView,
+} from './public.service';
 import { afterQueueChange } from '../queues/queues.after';
 import { canSendOtp, checkOtpTicket, verifiedPhone } from '../otp/otp.service';
 import { createOtpRouter } from '../otp/otp.routes';
@@ -56,9 +61,10 @@ export function createPublicRouter(
   });
 
   // Clinic page after scanning the QR: doctors, open now?, how many waiting. Counts only.
+  // Cached 30 s per process (D-46).
   router.get('/clinics/:slug', async (req, res) => {
     const body: PublicClinicResponse = {
-      ...(await getPublicClinic(routeParam(req, 'slug'))),
+      ...(await getPublicClinicCached(routeParam(req, 'slug'))),
       otpRequired: requireOtp,
       otpAvailable: canSendOtp(),
     };

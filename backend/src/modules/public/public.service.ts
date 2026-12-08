@@ -19,12 +19,47 @@ import { addDays, clinicToday } from '../../lib/time';
 import { countAhead, estimateFor, loadEstimateContext } from '../queues/queues.estimate';
 import { buildSnapshots } from '../queues/queues.snapshot';
 import { getTelegramBotUsername } from '../../notifications/telegram.bot';
+import { ClinicPageCache } from './clinicCache';
+
+type PublicClinicPage = Omit<PublicClinicResponse, 'otpRequired' | 'otpAvailable'>;
+
+/** The clinic page, kept 30 s per slug and dropped when one of the clinic's queues changes (D-46). */
+export const clinicPageCache = new ClinicPageCache<PublicClinicPage>(30_000);
+
+/** `getPublicClinic` through the 30 s cache (D-46). */
+export async function getPublicClinicCached(slug: string): Promise<PublicClinicPage> {
+  const hit = clinicPageCache.get(slug);
+  if (hit) return hit;
+  const { clinicId, page } = await loadPublicClinic(slug, new Date());
+  clinicPageCache.set(slug, clinicId, page);
+  return page;
+}
+
+/**
+ * Drop the cached clinic page of the clinic this queue belongs to (D-46). Called after every
+ * committed queue change, so waiting counts and absent doctors show at once on this process.
+ */
+export async function forgetClinicPageOf(queueDayId: string): Promise<void> {
+  if (clinicPageCache.size === 0) return; // nothing to drop: skip the lookup
+  const queue = await prisma.queueDay.findUnique({
+    where: { id: queueDayId },
+    select: { doctor: { select: { clinicId: true } } },
+  });
+  if (queue) clinicPageCache.forgetClinic(queue.doctor.clinicId);
+}
 
 /** Clinic page: active doctors that haven't been closed for today, with counts only. */
 export async function getPublicClinic(
   slug: string,
   now: Date = new Date(),
-): Promise<Omit<PublicClinicResponse, 'otpRequired' | 'otpAvailable'>> {
+): Promise<PublicClinicPage> {
+  return (await loadPublicClinic(slug, now)).page;
+}
+
+async function loadPublicClinic(
+  slug: string,
+  now: Date,
+): Promise<{ clinicId: string; page: PublicClinicPage }> {
   const clinic = await prisma.clinic.findUnique({ where: { slug } });
   if (!clinic) throw notFound('Clinic');
   const today = clinicToday(clinic.timezone, now);
@@ -69,8 +104,11 @@ export async function getPublicClinic(
   }
 
   return {
-    clinic: { name: clinic.name, address: clinic.address, slug: clinic.slug },
-    doctors: visible,
+    clinicId: clinic.id,
+    page: {
+      clinic: { name: clinic.name, address: clinic.address, slug: clinic.slug },
+      doctors: visible,
+    },
   };
 }
 

@@ -22,6 +22,31 @@ Target (Phase 5.2): Lighthouse 90+ on the two patient pages, mobile, Slow 4G.
 - JavaScript transferred: `/c` 179 KB, `/t` 160 KB in 9 files each (compressed); total page weight 199 KB and 181 KB.
 - **Localhost flatters the server**: there is no network hop to Render or Neon, and the database is awake. Re-measure against the deployed app during the pilot (Phase 5.7, day 7).
 
+**After 5.2, 2026-12-08**: same setup, after the 5.2 tasks below.
+
+| Page                              | Performance | Accessibility | Best practices | SEO | FCP   | LCP   | TBT    | CLS |
+| --------------------------------- | ----------- | ------------- | -------------- | --- | ----- | ----- | ------ | --- |
+| `/c/demo-clinic` (take a token)   | 99          | 100           | 100            | 100 | 0.8 s | 2.3 s | 30 ms  | 0   |
+| `/t/<tokenId>` (my token)         | 99          | 100           | 100            | 100 | 0.8 s | 2.1 s | 60 ms  | 0   |
+| `/c/demo-clinic`, real throttling | 97          |               |                |     | 1.4 s | 1.8 s | 170 ms | 0   |
+| `/t/<tokenId>`, real throttling   | 97          |               |                |     | 1.5 s | 1.9 s | 160 ms | 0   |
+
+The pages were already well under budget, so 5.2 changed little that localhost can show. LCP moved between 0.8 s and 2.3 s from run to run, as in the baseline; it's the simulator. What 5.2 did:
+
+- **Fonts and images**: system font stack only, no web fonts, no images. The default Next.js `favicon.ico` became a 279-byte `icon.svg`. ESLint fails on `next/font`, `next/image` and `<img>`.
+- **Socket client**: `socket.io-client` loads through a dynamic `import()` once the page has rendered (12.6 KB gz chunk, in no route's first load).
+- **Clinic page cache**: `GET /public/clinics/:slug` is cached 30 s per backend process and dropped when one of the clinic's queues changes (D-46), so a QR rush shares one set of DB queries.
+
+### Bundle (gzipped JS on first load, Turbopack build)
+
+| Route                   | First load | Page's own (beyond the 135.6 KB every route shares)  |
+| ----------------------- | ---------- | ---------------------------------------------------- |
+| `/t/[tokenId]`          | 143.2 KB   | 7.6 KB                                               |
+| `/c/[slug]`             | 175.3 KB   | 39.7 KB: 32.6 KB of it is zod, for the form (rule 8) |
+| `/display/[clinicSlug]` | 139.7 KB   | 4.1 KB                                               |
+
+Explore it with `npm -w frontend run analyze` (Next.js's Turbopack analyzer; `@next/bundle-analyzer` only works with webpack builds). `-- --output` writes the results, including `route-bundle-stats.json`, to `frontend/.next/diagnostics/` instead of opening the viewer.
+
 Reproduce (Chrome installed, both apps running in production mode, `npm -w backend run db:seed` done):
 
 ```
