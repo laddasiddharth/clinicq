@@ -11,7 +11,7 @@ import { clinicLink } from '@/lib/webUrl';
 type Ready = { staff: StaffProfile; link: string; svg: string };
 
 /** A4 width in CSS pixels (96 dpi). */
-const A4_WIDTH_PX = (210 / 25.4) * 96;
+export const A4_WIDTH_PX = (210 / 25.4) * 96;
 
 /**
  * Printable A4 poster (Phase 2.7, D-29): clinic name, a QR to `${WEB_URL}/c/${slug}`, three
@@ -122,7 +122,7 @@ export function Poster() {
 }
 
 /** Preview scale that fits the A4 sheet on narrow screens (tablets, phones). 1 on the server. */
-function useSheetZoom(): number {
+export function useSheetZoom(): number {
   return useSyncExternalStore(
     (onChange) => {
       window.addEventListener('resize', onChange);

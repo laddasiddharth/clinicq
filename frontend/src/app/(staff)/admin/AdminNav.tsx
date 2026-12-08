@@ -9,6 +9,7 @@ const links = [
   { href: '/admin/staff', label: 'Staff' },
   { href: '/admin/clinic', label: 'Clinic' },
   { href: '/admin/poster', label: 'QR poster' },
+  { href: '/admin/desk-card', label: 'Desk card' },
   { href: '/reports', label: 'Reports' },
   { href: '/panel', label: 'Reception panel' },
 ];
