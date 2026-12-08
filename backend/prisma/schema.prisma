@@ -161,6 +161,7 @@ model Token {
   notifiedAt       DateTime?      @map("notified_at")
   notifyChannel    NotifyChannel? @map("notify_channel") // where alerts go besides SMS (3.5, D-34)
   notifyAddress    String?        @map("notify_address") // Telegram chat id; cleared by /stop
+  lang             String         @default("en") @db.VarChar(5) // patient page language: Telegram alerts use it (D-47)
 
   queueDay QueueDay @relation(fields: [queueDayId], references: [id], onDelete: Cascade)
   events   Event[]

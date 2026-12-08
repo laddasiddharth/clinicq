@@ -40,3 +40,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Translation review sheet (npm run i18n:sheet)
+/translations-review.csv

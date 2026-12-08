@@ -1,21 +1,15 @@
 'use client';
 
-import type { TokenView } from '@clinicq/shared';
+import type { TokenView, WaitEstimate } from '@clinicq/shared';
+import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ConnectionBanner } from '@/components/ConnectionBanner';
 import { Alert, Button } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
-import { formatDate, formatTime, formatWait, people } from '@/lib/format';
+import { useErrorText } from '@/lib/errorText';
+import { formatDate, formatTime } from '@/lib/format';
 import { useQueueRoom } from '@/lib/socket';
-
-const STATUS_LABEL: Record<TokenView['status'], string> = {
-  WAITING: 'Waiting',
-  CALLED: 'Your turn',
-  DONE: 'Done',
-  SKIPPED: 'Missed',
-  CANCELLED: 'Cancelled',
-};
 
 /** Statuses that can still change, so the page keeps listening. */
 const LIVE: ReadonlySet<TokenView['status']> = new Set(['WAITING', 'CALLED', 'SKIPPED']);
@@ -27,6 +21,11 @@ const CANCELLABLE: ReadonlySet<TokenView['status']> = new Set(['WAITING', 'SKIPP
  * `/public/tokens/:id`, so "people ahead" and the wait stay computed on the server.
  */
 export function TokenStatus({ initial }: { initial: TokenView }) {
+  const t = useTranslations('Token');
+  const tc = useTranslations('Common');
+  const tconn = useTranslations('Connection');
+  const locale = useLocale();
+  const errorText = useErrorText();
   const [token, setToken] = useState(initial);
   const [updatedAt, setUpdatedAt] = useState(() => new Date().toISOString());
   const [confirming, setConfirming] = useState(false);
@@ -90,23 +89,39 @@ export function TokenStatus({ initial }: { initial: TokenView }) {
       setUpdatedAt(new Date().toISOString());
       setConfirming(false);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not cancel. Try again.');
+      setError(err instanceof ApiError ? errorText(err) : t('cancelFailed'));
       void refetch();
     } finally {
       setCancelling(false);
     }
   }
 
-  if (token.status === 'CALLED') return <YourTurn token={token} />;
+  /** The status line in the page's language; the English one when the code is unknown. */
+  const message = token.messageCode ? t(`message.${token.messageCode}`) : token.message;
+  const wait = (e: WaitEstimate) =>
+    e.lowMin === 0 && e.highMin <= 5
+      ? tc('waitUnder5')
+      : tc('waitRange', { low: e.lowMin, high: e.highMin });
+  const kind = booked(token) ? 'booking' : 'token';
+
+  if (token.status === 'CALLED') return <YourTurn token={token} message={message} />;
 
   const waiting = token.status === 'WAITING';
   // Booked for a later day (D-40): the number is set, the line forms on the day.
-  const booked = waiting && token.isFuture;
-  const next = waiting && !booked && token.peopleAhead === 0;
+  const isBooked = booked(token);
+  const next = waiting && !isBooked && token.peopleAhead === 0;
 
   return (
     <div className="flex flex-col gap-5">
-      {live && <ConnectionBanner state={connectionState} />}
+      {live && (
+        <ConnectionBanner
+          state={connectionState}
+          reconnectingTitle={tconn('reconnecting')}
+          offlineTitle={tconn('offline')}
+          reconnectingNote={tconn('reconnectingNote')}
+          offlineNote={tconn('offlineNote')}
+        />
+      )}
 
       <header>
         <p className="text-slate-600">
@@ -116,20 +131,20 @@ export function TokenStatus({ initial }: { initial: TokenView }) {
       </header>
 
       <section
-        aria-label="Your token"
+        aria-label={t('yourToken')}
         className={`flex flex-col items-center gap-1 rounded-2xl p-6 text-center ${
           next ? 'bg-amber-100' : 'bg-slate-100'
         }`}
       >
-        <p className="text-lg font-medium">Your token</p>
+        <p className="text-lg font-medium">{t('yourToken')}</p>
         <p className="text-8xl font-bold leading-none tabular-nums">{token.tokenNo}</p>
         <p className="mt-2 text-lg font-semibold">
-          {booked ? 'Booked' : STATUS_LABEL[token.status]}
-          {token.isPriority && ' · Priority'}
+          {isBooked ? t('booked') : t(`status.${token.status}`)}
+          {token.isPriority && ` · ${t('priority')}`}
         </p>
       </section>
 
-      {token.message && (
+      {message && (
         <p
           role="status"
           className={`rounded-xl p-4 text-center text-xl font-semibold ${
@@ -140,39 +155,46 @@ export function TokenStatus({ initial }: { initial: TokenView }) {
                 : 'bg-amber-50 text-amber-900'
           }`}
         >
-          {token.message}
+          {message}
         </p>
       )}
 
-      {booked && (
+      {isBooked && (
         <section className="flex flex-col gap-2 rounded-xl border border-teal-200 bg-teal-50 p-4 text-teal-950">
-          <p className="text-2xl font-semibold">Booked for {formatDate(token.date)}</p>
+          <p className="text-2xl font-semibold">
+            {t('bookedFor', { date: formatDate(token.date, locale) })}
+          </p>
           {token.startsAt && (
             <p>
-              {token.doctor.name} starts at {formatTime(token.startsAt)}.
+              {t('doctorStartsAt', {
+                doctor: token.doctor.name,
+                time: formatTime(token.startsAt, locale),
+              })}
             </p>
           )}
-          <p>On the day, this page shows how many people are ahead of you and your wait.</p>
+          <p>{t('onTheDay')}</p>
         </section>
       )}
 
-      {waiting && !booked && (
+      {waiting && !isBooked && (
         <dl className="grid grid-cols-2 gap-3">
           <div className="rounded-xl border border-slate-200 p-4">
-            <dt className="text-slate-600">Now serving</dt>
+            <dt className="text-slate-600">{t('nowServing')}</dt>
             <dd className="text-3xl font-bold tabular-nums">{token.queue.currentTokenNo ?? '—'}</dd>
           </div>
           <div className="rounded-xl border border-slate-200 p-4">
-            <dt className="text-slate-600">Ahead of you</dt>
+            <dt className="text-slate-600">{t('ahead')}</dt>
             <dd className="text-3xl font-bold tabular-nums">{token.peopleAhead}</dd>
           </div>
           {token.estimate && (
             <div className="col-span-2 rounded-xl border border-slate-200 p-4">
-              <dt className="text-slate-600">Estimated wait</dt>
-              <dd className="text-3xl font-bold">{formatWait(token.estimate)}</dd>
+              <dt className="text-slate-600">{t('estimatedWait')}</dt>
+              <dd className="text-3xl font-bold">{wait(token.estimate)}</dd>
               <dd className="mt-1 text-base text-slate-500">
-                About {token.estimate.avgConsultMinutes} min per patient ·{' '}
-                {people(token.peopleAhead)} ahead
+                {t('perPatient', {
+                  minutes: token.estimate.avgConsultMinutes,
+                  count: token.peopleAhead,
+                })}
               </dd>
             </div>
           )}
@@ -183,7 +205,7 @@ export function TokenStatus({ initial }: { initial: TokenView }) {
         <TelegramAlerts
           url={token.alerts.telegramUrl}
           linked={token.alerts.telegramLinked}
-          onTheDay={booked}
+          onTheDay={isBooked}
         />
       )}
 
@@ -193,46 +215,50 @@ export function TokenStatus({ initial }: { initial: TokenView }) {
         (confirming ? (
           <div className="flex flex-col gap-3 rounded-xl border border-rose-200 p-4">
             <p className="text-lg font-semibold">
-              Cancel {booked ? 'booking' : 'token'} {token.tokenNo}?
+              {t('cancelQuestion', { kind, tokenNo: token.tokenNo })}
             </p>
-            <p>You will lose your place in the queue. This can&apos;t be undone.</p>
+            <p>{t('cancelWarning')}</p>
             <Button variant="danger" onClick={cancel} disabled={cancelling}>
-              {cancelling ? 'Cancelling…' : `Yes, cancel my ${booked ? 'booking' : 'token'}`}
+              {cancelling ? t('cancelling') : t('confirmCancel', { kind })}
             </Button>
             <Button variant="secondary" onClick={() => setConfirming(false)} disabled={cancelling}>
-              Keep my {booked ? 'booking' : 'token'}
+              {t('keep', { kind })}
             </Button>
           </div>
         ) : (
           <Button variant="secondary" onClick={() => setConfirming(true)}>
-            Cancel my {booked ? 'booking' : 'token'}
+            {t('cancel', { kind })}
           </Button>
         ))}
 
       <p className="text-center text-base text-slate-500" suppressHydrationWarning>
         {live
-          ? `Updated ${formatTime(updatedAt)}. This page updates by itself — keep it open.`
-          : `Updated ${formatTime(updatedAt)}.`}
+          ? t('updatedLive', { time: formatTime(updatedAt, locale) })
+          : t('updated', { time: formatTime(updatedAt, locale) })}
       </p>
       <Link href={`/c/${token.clinic.slug}`} className="text-center text-teal-800 underline">
-        Back to {token.clinic.name}
+        {t('backTo', { clinic: token.clinic.name })}
       </Link>
     </div>
   );
 }
 
+/** Booked for a later day (D-40). */
+const booked = (token: TokenView) => token.status === 'WAITING' && token.isFuture;
+
 /** Full-screen "go in now" view: readable from arm's length, hard to miss. */
-function YourTurn({ token }: { token: TokenView }) {
+function YourTurn({ token, message }: { token: TokenView; message: string | null }) {
+  const t = useTranslations('Token');
   return (
     <section
       role="alert"
-      aria-label="It's your turn"
+      aria-label={t('yourTurn')}
       className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-teal-700 p-6 text-center text-white"
     >
-      <p className="text-3xl font-bold">It&apos;s your turn</p>
+      <p className="text-3xl font-bold">{t('yourTurn')}</p>
       <p className="text-9xl font-bold leading-none tabular-nums">{token.tokenNo}</p>
       <p className="text-2xl">{token.doctor.name}</p>
-      {token.message && <p className="text-xl">{token.message}</p>}
+      {message && <p className="text-xl">{message}</p>}
       <p className="text-lg text-teal-100">{token.clinic.name}</p>
     </section>
   );
@@ -252,12 +278,11 @@ function TelegramAlerts({
   /** A booking for a later day: the alert comes on that day. */
   onTheDay: boolean;
 }) {
+  const t = useTranslations('Token');
+  const day = onTheDay ? 'yes' : 'no';
   if (linked) {
     return (
-      <p className="rounded-xl bg-sky-50 p-4 text-sky-900">
-        Telegram alerts are on. We&apos;ll message you there when it&apos;s almost your turn
-        {onTheDay ? ' on the day' : ''}.
-      </p>
+      <p className="rounded-xl bg-sky-50 p-4 text-sky-900">{t('telegramOn', { onTheDay: day })}</p>
     );
   }
   return (
@@ -267,10 +292,9 @@ function TelegramAlerts({
       rel="noopener noreferrer"
       className="flex min-h-12 flex-col items-center justify-center rounded-xl border border-sky-600 px-5 py-3 text-center text-lg font-semibold text-sky-800 hover:bg-sky-50"
     >
-      Get alerts on Telegram
+      {t('telegramGet')}
       <span className="text-base font-normal text-slate-600">
-        Free. We&apos;ll message you when 2 people are ahead of you
-        {onTheDay ? ', on the day' : ''}.
+        {t('telegramFree', { onTheDay: day })}
       </span>
     </a>
   );

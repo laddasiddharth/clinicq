@@ -1,0 +1,41 @@
+{
+  "en": {
+    "who": "Token {tokenNo}, {doctor}",
+    "almostTurn": "{who}: almost your turn. Please come near the room. {link}",
+    "help": "Hello! I send clinic queue alerts. Open your token page and tap \"Get alerts on Telegram\" to link it here.",
+    "stopped": "Alerts turned off. You can turn them on again from your token page.",
+    "stoppedNone": "Alerts turned off. No tokens were linked to this chat.",
+    "notFound": "Sorry, I couldn't find that token. Please open the link from your token page.",
+    "inactive": "Token {tokenNo} is no longer active, so there is nothing to alert you about.",
+    "called": "{who}: it's your turn now. Please go in.",
+    "missed": "{who}: you missed your turn. Please speak to the reception desk.",
+    "bookedTomorrow": "{who}: booked for tomorrow and linked. I'll message you here tomorrow when it's almost your turn. Send /stop to turn alerts off.",
+    "linked": "{who}: linked. I'll message you here when it's almost your turn. Send /stop to turn alerts off."
+  },
+  "te": {
+    "who": "టోకెన్ {tokenNo}, {doctor}",
+    "almostTurn": "{who}: మీ వంతు దగ్గరపడింది. దయచేసి గది దగ్గరకు రండి. {link}",
+    "help": "నమస్కారం! నేను క్లినిక్ క్యూ అలర్ట్‌లు పంపుతాను. మీ టోకెన్ పేజీ తెరిచి \"Telegramలో అలర్ట్‌లు పొందండి\" నొక్కి, దాన్ని ఇక్కడ లింక్ చేయండి.",
+    "stopped": "అలర్ట్‌లు ఆపివేశాం. మీ టోకెన్ పేజీ నుండి మళ్లీ ఆన్ చేయవచ్చు.",
+    "stoppedNone": "అలర్ట్‌లు ఆపివేశాం. ఈ చాట్‌కు ఏ టోకెన్ లింక్ కాలేదు.",
+    "notFound": "క్షమించండి, ఆ టోకెన్ దొరకలేదు. దయచేసి మీ టోకెన్ పేజీలోని లింక్‌ను తెరవండి.",
+    "inactive": "టోకెన్ {tokenNo} ఇప్పుడు యాక్టివ్‌గా లేదు, కాబట్టి అలర్ట్ అవసరం లేదు.",
+    "called": "{who}: ఇప్పుడు మీ వంతు. దయచేసి లోపలికి వెళ్లండి.",
+    "missed": "{who}: మీ వంతు దాటిపోయింది. దయచేసి రిసెప్షన్‌లో మాట్లాడండి.",
+    "bookedTomorrow": "{who}: రేపటికి బుక్ అయింది, లింక్ చేశాం. రేపు మీ వంతు దగ్గరపడినప్పుడు ఇక్కడ మెసేజ్ పంపుతాను. అలర్ట్‌లు ఆపడానికి /stop పంపండి.",
+    "linked": "{who}: లింక్ చేశాం. మీ వంతు దగ్గరపడినప్పుడు ఇక్కడ మెసేజ్ పంపుతాను. అలర్ట్‌లు ఆపడానికి /stop పంపండి."
+  },
+  "hi": {
+    "who": "टोकन {tokenNo}, {doctor}",
+    "almostTurn": "{who}: आपकी बारी आने वाली है। कृपया कमरे के पास आ जाइए। {link}",
+    "help": "नमस्ते! मैं क्लिनिक की कतार के अलर्ट भेजता हूँ। अपना टोकन पेज खोलें और \"Telegram पर अलर्ट पाएँ\" दबाकर उसे यहाँ जोड़ें।",
+    "stopped": "अलर्ट बंद कर दिए गए। आप अपने टोकन पेज से इन्हें फिर से चालू कर सकते हैं।",
+    "stoppedNone": "अलर्ट बंद कर दिए गए। इस चैट से कोई टोकन जुड़ा नहीं था।",
+    "notFound": "माफ़ कीजिए, वह टोकन नहीं मिला। कृपया अपने टोकन पेज का लिंक खोलें।",
+    "inactive": "टोकन {tokenNo} अब सक्रिय नहीं है, इसलिए अलर्ट की ज़रूरत नहीं है।",
+    "called": "{who}: अब आपकी बारी है। कृपया अंदर जाइए।",
+    "missed": "{who}: आपकी बारी निकल गई। कृपया रिसेप्शन पर बात करें।",
+    "bookedTomorrow": "{who}: कल के लिए बुक हो गया और जुड़ गया। कल आपकी बारी आने वाली होगी, तब मैं यहाँ मैसेज करूँगा। अलर्ट बंद करने के लिए /stop भेजें।",
+    "linked": "{who}: जुड़ गया। आपकी बारी आने वाली होगी, तब मैं यहाँ मैसेज करूँगा। अलर्ट बंद करने के लिए /stop भेजें।"
+  }
+}

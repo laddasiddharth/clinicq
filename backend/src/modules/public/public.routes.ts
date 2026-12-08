@@ -54,6 +54,7 @@ export function createPublicRouter(
       phoneVerified,
       source: 'QR',
       day: input.day,
+      lang: input.lang,
     });
     if (!result.existing) afterQueueChange(result.token.queueDayId); // after commit (D-20, D-31)
     const body: IssueTokenResponse = { token: result.token, existing: result.existing };

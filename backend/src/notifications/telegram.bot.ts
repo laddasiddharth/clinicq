@@ -3,7 +3,7 @@ import { prisma } from '../db/prisma';
 import { logger } from '../lib/logger';
 import { addDays, clinicToday } from '../lib/time';
 import { countAhead } from '../modules/queues/queues.estimate';
-import { almostTurnMessage } from './templates';
+import { allLanguages, telegramText } from './telegramText';
 import { ALMOST_TURN_AHEAD } from './triggers';
 import { env } from '../config/env';
 
@@ -41,9 +41,8 @@ export function setTelegramBotUsername(name: string | null): void {
 const TokenId = z.uuid();
 const ACTIVE = new Set(['WAITING', 'CALLED', 'SKIPPED']);
 
-const HELP =
-  'Hello! I send clinic queue alerts. Open your token page and tap "Get alerts on Telegram" ' +
-  'to link it here.';
+/** No token to go by: say it in every language (D-47). */
+const HELP = allLanguages((t) => t.help);
 
 export interface UpdateDeps {
   reply: (chatId: number, text: string) => Promise<void>;
@@ -58,15 +57,19 @@ export async function handleTelegramUpdate(update: TelegramUpdate, { reply }: Up
 
   try {
     if (command === '/stop') {
-      const { count } = await prisma.token.updateMany({
-        where: { notifyChannel: 'TELEGRAM', notifyAddress: String(chatId) },
+      const linkedTo = { notifyChannel: 'TELEGRAM' as const, notifyAddress: String(chatId) };
+      const last = await prisma.token.findFirst({
+        where: linkedTo,
+        orderBy: { createdAt: 'desc' },
+        select: { lang: true },
+      });
+      await prisma.token.updateMany({
+        where: linkedTo,
         data: { notifyChannel: null, notifyAddress: null },
       });
       await reply(
         chatId,
-        count > 0
-          ? 'Alerts turned off. You can turn them on again from your token page.'
-          : 'Alerts turned off. No tokens were linked to this chat.',
+        last ? telegramText(last.lang).stopped : allLanguages((t) => t.stoppedNone),
       );
       return;
     }
@@ -82,7 +85,7 @@ export async function handleTelegramUpdate(update: TelegramUpdate, { reply }: Up
 
 /** Link a token to the chat and say what happens next (D-34). */
 async function linkToken(payload: string, chatId: number): Promise<string> {
-  const notFound = "Sorry, I couldn't find that token. Please open the link from your token page.";
+  const notFound = allLanguages((t) => t.notFound);
   const id = TokenId.safeParse(payload);
   if (!id.success) return notFound;
 
@@ -93,13 +96,14 @@ async function linkToken(payload: string, chatId: number): Promise<string> {
     },
   });
   if (!token) return notFound;
+  const text = telegramText(token.lang);
 
   const { queueDay } = token;
   // Today's tokens, and tomorrow's booked ones (D-40): alerts start on the day.
   const today = clinicToday(queueDay.doctor.clinic.timezone);
   const day = queueDay.date.getTime();
   if (day < today.getTime() || day > addDays(today, 1).getTime() || !ACTIVE.has(token.status)) {
-    return `Token ${token.tokenNo} is no longer active, so there is nothing to alert you about.`;
+    return text.inactive(token.tokenNo);
   }
 
   await prisma.token.update({
@@ -107,15 +111,10 @@ async function linkToken(payload: string, chatId: number): Promise<string> {
     data: { notifyChannel: 'TELEGRAM', notifyAddress: String(chatId) },
   });
 
-  const who = `Token ${token.tokenNo}, ${queueDay.doctor.name}`;
-  if (token.status === 'CALLED') return `${who}: it's your turn now. Please go in.`;
-  if (token.status === 'SKIPPED') {
-    return `${who}: you missed your turn. Please speak to the reception desk.`;
-  }
-
-  if (day > today.getTime()) {
-    return `${who}: booked for tomorrow and linked. I'll message you here tomorrow when it's almost your turn. Send /stop to turn alerts off.`;
-  }
+  const who = text.who(token.tokenNo, queueDay.doctor.name);
+  if (token.status === 'CALLED') return text.called(who);
+  if (token.status === 'SKIPPED') return text.missed(who);
+  if (day > today.getTime()) return text.bookedTomorrow(who);
 
   const line = await prisma.token.findMany({
     where: { queueDayId: queueDay.id, status: { in: ['WAITING', 'CALLED'] } },
@@ -123,13 +122,9 @@ async function linkToken(payload: string, chatId: number): Promise<string> {
   });
   if (countAhead(line, token) <= ALMOST_TURN_AHEAD) {
     // Already close: the one alert was used or skipped at creation. Say it now (D-34).
-    return almostTurnMessage({
-      tokenNo: token.tokenNo,
-      doctorName: queueDay.doctor.name,
-      link: `${env.WEB_URL}/t/${token.id}`,
-    });
+    return text.almostTurn(who, `${env.WEB_URL}/t/${token.id}`);
   }
-  return `${who}: linked. I'll message you here when it's almost your turn. Send /stop to turn alerts off.`;
+  return text.linked(who);
 }
 
 // ── long polling ──────────────────────────────────────────────────────────────

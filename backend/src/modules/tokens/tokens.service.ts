@@ -2,6 +2,7 @@ import {
   ACTIVE_TOKEN_STATUSES,
   type BookingDay,
   type IssuedToken,
+  type Locale,
   MAX_ACTIVE_TOKENS_PER_PHONE,
   normalizeName,
   type TokenSource,
@@ -28,6 +29,8 @@ export interface IssueTokenInput {
   phoneVerified?: boolean;
   /** Patients only (D-40): `tomorrow` books ahead. Default today. */
   day?: BookingDay;
+  /** The patient page's language; Telegram alerts use it (D-47). Default en. */
+  lang?: Locale;
 }
 
 export interface IssueTokenResult {
@@ -173,6 +176,7 @@ async function issueTokenTx(tx: Tx, input: IssueTokenInput, now: Date): Promise<
       patientName: input.patientName,
       patientPhone: input.patientPhone,
       phoneVerified: input.phoneVerified ?? false,
+      lang: input.lang ?? 'en',
       source,
       isPriority,
       estimatedWaitMin: estimate ? estimateMidpoint(estimate) : null,

@@ -31,6 +31,7 @@ describe('maskPhone', () => {
 });
 
 describe('schemas', () => {
+  const base = () => ({ patientName: 'Ravi', patientPhone: '9876543210' });
   it('CreateTokenInput normalizes name and phone', () => {
     const parsed = CreateTokenInput.parse({
       patientName: '  Ravi   Kumar ',
@@ -40,7 +41,9 @@ describe('schemas', () => {
       patientName: 'Ravi Kumar',
       patientPhone: '+919876543210',
       day: 'today',
+      lang: 'en', // D-47
     });
+    expect(CreateTokenInput.safeParse({ ...base(), lang: 'fr' }).success).toBe(false);
   });
 
   it('CreateTokenInput rejects a bad phone', () => {

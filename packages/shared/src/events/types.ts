@@ -44,6 +44,21 @@ export interface StaffQueueSnapshot extends PublicQueueSnapshot {
   undoable: { eventId: string; label: string; expiresAt: string } | null;
 }
 
+/** The token page's status line (`TokenView.message`), by meaning (D-47). */
+export type TokenMessageCode =
+  | 'DONE'
+  | 'PAST'
+  | 'BOOKING_CANCELLED'
+  | 'DOCTOR_UNAVAILABLE'
+  | 'DOCTOR_UNAVAILABLE_TODAY'
+  | 'YOUR_TURN'
+  | 'MISSED'
+  | 'CANCELLED'
+  | 'CLINIC_CLOSED'
+  | 'BREAK'
+  | 'BREAK_NEXT'
+  | 'NEXT';
+
 export interface TokenView {
   id: string;
   tokenNo: number;
@@ -66,7 +81,10 @@ export interface TokenView {
   startsAt: string | null;
   peopleAhead: number;
   estimate: WaitEstimate | null;
+  /** The status line in English; null when there's nothing to say. */
   message: string | null;
+  /** Which status line `message` is, so the page can show it in the patient's language (D-47). */
+  messageCode: TokenMessageCode | null;
   /** Telegram alerts (3.5): deep link when the clinic runs the bot, and whether it's linked. */
   alerts: { telegramUrl: string | null; telegramLinked: boolean };
 }

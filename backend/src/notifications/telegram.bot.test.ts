@@ -37,14 +37,14 @@ describeDb('Telegram bot (3.5, D-34)', () => {
   afterAll(() => prisma.$disconnect());
 
   /** A doctor with `n` QR tokens (phones 1..n); returns the token ids in order. */
-  async function queue(n: number) {
+  async function queue(n: number, lang?: string) {
     const clinic = await createClinic();
     const doctor = await createDoctor(clinic.id, 'Dr. Rao', { alwaysOpen: true });
     const ids: string[] = [];
     for (let i = 1; i <= n; i++) {
       const res = await request(app)
         .post(`/public/doctors/${doctor.id}/tokens`)
-        .send({ patientName: `Patient ${i}`, patientPhone: phone(i) });
+        .send({ patientName: `Patient ${i}`, patientPhone: phone(i), lang });
       expect(res.status).toBe(201);
       ids.push(res.body.token.id as string);
     }
@@ -126,6 +126,38 @@ describeDb('Telegram bot (3.5, D-34)', () => {
       'SKIPPED',
     );
     expect(sent).toEqual([{ to: String(CHAT) }]);
+  });
+
+  it("speaks the language the patient's page was in; SMS stays English (D-47)", async () => {
+    const ids = await queue(5, 'te');
+    expect((await prisma.token.findUniqueOrThrow({ where: { id: ids[4] } })).lang).toBe('te');
+    await handleTelegramUpdate(msg(`/start ${ids[4]}`), { reply });
+    expect(replies[0]!.text).toContain('టోకెన్ 5');
+    expect(replies[0]!.text).toContain('/stop');
+
+    const sent: { channel: string; text: string }[] = [];
+    const notifier = (channel: 'telegram' | 'console'): Notifier => ({
+      channel,
+      send: vi.fn(async (_to: string, text: string) => {
+        sent.push({ channel, text });
+        return { ok: true };
+      }),
+    });
+    const job: NotifyJob = { type: 'ALMOST_TURN', tokenId: ids[4]!, attempt: 0 };
+    await runNotifyJob(job, { notifier: notifier('telegram'), schedule: () => undefined });
+    await runNotifyJob(job, { notifier: notifier('console'), schedule: () => undefined });
+    expect(sent[0]!.text).toMatch(/^టోకెన్ 5, Dr\. Rao: .*\/t\//);
+    expect(sent[1]!.text).toMatch(/^Token 5, Dr\. Rao: almost your turn/);
+
+    await handleTelegramUpdate(msg('/stop'), { reply });
+    expect(replies.at(-1)!.text).toMatch(/అలర్ట్‌లు/);
+  });
+
+  it('answers in all three languages when it has no token to go by', async () => {
+    await handleTelegramUpdate(msg('hello'), { reply });
+    expect(replies[0]!.text).toContain('Get alerts on Telegram');
+    expect(replies[0]!.text).toContain('నమస్కారం');
+    expect(replies[0]!.text).toContain('नमस्ते');
   });
 
   it('puts the Telegram link on the token page once the bot is known', async () => {

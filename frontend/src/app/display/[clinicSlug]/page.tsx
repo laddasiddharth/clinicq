@@ -1,12 +1,15 @@
 import type { PublicDisplayResponse } from '@clinicq/shared';
 import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
+import { PatientIntl } from '@/components/PatientIntl';
 import { api, ApiError } from '@/lib/api';
 import { Display } from './Display';
 
 export const metadata: Metadata = { title: 'Waiting room' };
 
+// The language comes from `?lang=` on the TV's bookmark (proxy.ts sets the cookie, D-47).
 async function DisplayContent({
   params,
 }: {
@@ -20,21 +23,26 @@ async function DisplayContent({
     );
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) notFound();
+    const t = await getTranslations('Display');
     return (
       <>
         <meta httpEquiv="refresh" content="60" />
-        <p className="p-10 text-3xl">Could not load the display. It will retry in a minute.</p>
+        <p className="p-10 text-3xl">{t('loadError')}</p>
       </>
     );
   }
-  return <Display initial={initial} />;
+  return (
+    <PatientIntl namespaces={['Display']} switcher={false} className="flex flex-1 flex-col">
+      <Display initial={initial} />
+    </PatientIntl>
+  );
 }
 
 /** Waiting-room TV (F7). Public data only: token numbers and counts (CLAUDE.md rule 7). */
 export default function DisplayPage({ params }: PageProps<'/display/[clinicSlug]'>) {
   return (
     <main className="flex min-h-screen flex-1 flex-col bg-slate-950 text-white">
-      <Suspense fallback={<p className="p-10 text-3xl text-slate-400">Loading…</p>}>
+      <Suspense fallback={<div className="flex-1" aria-busy="true" />}>
         <DisplayContent params={params} />
       </Suspense>
     </main>

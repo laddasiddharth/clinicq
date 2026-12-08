@@ -45,6 +45,8 @@ The pages were already well under budget, so 5.2 changed little that localhost c
 | `/c/[slug]`             | 175.3 KB   | 39.7 KB: 32.6 KB of it is zod, for the form (rule 8) |
 | `/display/[clinicSlug]` | 139.7 KB   | 4.1 KB                                               |
 
+**After 5.3 (languages, D-47)**: next-intl and the messages add about 4–5 KB gz per patient route, with ICU messages precompiled at build time (without precompiling it was ~13 KB): `/t` 147.5 KB, `/c` 180.1 KB, `/display` 143.7 KB first load. Lighthouse in Telugu, median of 3: `/c` 100 (TBT 60 ms), `/t` 97 (TBT 130 ms, LCP 2.3 s); accessibility, best practices and SEO 100 on both.
+
 Explore it with `npm -w frontend run analyze` (Next.js's Turbopack analyzer; `@next/bundle-analyzer` only works with webpack builds). `-- --output` writes the results, including `route-bundle-stats.json`, to `frontend/.next/diagnostics/` instead of opening the viewer.
 
 Reproduce (Chrome installed, both apps running in production mode, `npm -w backend run db:seed` done):

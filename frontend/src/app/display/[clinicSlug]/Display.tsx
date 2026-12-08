@@ -1,6 +1,8 @@
 'use client';
 
 import type { PublicDisplayResponse, PublicQueueSnapshot, QueueTokenRef } from '@clinicq/shared';
+import type { Locale } from '@clinicq/shared/locales';
+import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { ConnectionBanner } from '@/components/ConnectionBanner';
 import { announcementText, chime, speak, unlockAudio } from '@/lib/announce';
@@ -23,6 +25,9 @@ type Doctor = PublicDisplayResponse['doctors'][number];
  * (D-27). Snapshots are kept per doctor and never step back to an older version.
  */
 export function Display({ initial }: { initial: PublicDisplayResponse }) {
+  const t = useTranslations('Display');
+  const tconn = useTranslations('Connection');
+  const locale = useLocale();
   const [clinic, setClinic] = useState(initial.clinic);
   const [doctors, setDoctors] = useState<Doctor[]>(initial.doctors);
   const [flashing, setFlashing] = useState<Record<string, number>>({});
@@ -51,25 +56,33 @@ export function Display({ initial }: { initial: PublicDisplayResponse }) {
     }
   }, [initial.clinic.slug]);
 
-  const onCalled = useCallback((c: TokenCalled) => {
-    setFlashing((f) => ({ ...f, [c.queueDayId]: Date.now() }));
-    setTimeout(
-      () =>
-        setFlashing((f) => {
-          const rest = { ...f };
-          delete rest[c.queueDayId];
-          return rest;
-        }),
-      FLASH_MS,
-    );
-    chime();
-    if (new URLSearchParams(window.location.search).get('voice') !== 'off') {
+  const onCalled = useCallback(
+    (c: TokenCalled) => {
+      setFlashing((f) => ({ ...f, [c.queueDayId]: Date.now() }));
       setTimeout(
-        () => speak(announcementText(c.tokenNo, c.isPriority, c.doctorName)),
-        SPEAK_AFTER_MS,
+        () =>
+          setFlashing((f) => {
+            const rest = { ...f };
+            delete rest[c.queueDayId];
+            return rest;
+          }),
+        FLASH_MS,
       );
-    }
-  }, []);
+      chime();
+      if (new URLSearchParams(window.location.search).get('voice') !== 'off') {
+        // The page's language when the TV has a voice for it, else English (D-27, D-47).
+        const local = c.isPriority
+          ? t('announceEmergency', { doctor: c.doctorName })
+          : t('announce', { tokenNo: c.tokenNo, doctor: c.doctorName });
+        setTimeout(() => {
+          if (locale === 'en' || !speak(local, `${locale}-IN`)) {
+            speak(announcementText(c.tokenNo, c.isPriority, c.doctorName));
+          }
+        }, SPEAK_AFTER_MS);
+      }
+    },
+    [t, locale],
+  );
 
   const { connectionState } = useDisplayRoom(initial.clinic.slug, {
     onSnapshot: applySnapshot,
@@ -95,7 +108,7 @@ export function Display({ initial }: { initial: PublicDisplayResponse }) {
     return () => clearTimeout(t);
   }, []);
 
-  const clock = useClock();
+  const clock = useClock(locale);
 
   return (
     <div className="flex flex-1 flex-col gap-4 p-6">
@@ -108,12 +121,14 @@ export function Display({ initial }: { initial: PublicDisplayResponse }) {
 
       <ConnectionBanner
         state={connectionState}
-        reconnectingNote="Reconnecting. Numbers may be a little behind."
-        offlineNote="No connection. These numbers may be out of date."
+        reconnectingTitle={tconn('reconnecting')}
+        offlineTitle={tconn('offline')}
+        reconnectingNote={t('reconnecting')}
+        offlineNote={t('offline')}
       />
 
       {doctors.length === 0 ? (
-        <p className="text-4xl text-slate-400">No doctors today.</p>
+        <p className="text-4xl text-slate-400">{t('noDoctors')}</p>
       ) : (
         <div
           className="grid flex-1 gap-6"
@@ -139,7 +154,7 @@ export function Display({ initial }: { initial: PublicDisplayResponse }) {
           }}
           className="fixed inset-x-0 bottom-6 mx-auto w-fit rounded-2xl bg-amber-400 px-8 py-5 text-3xl font-bold text-slate-950 shadow-2xl"
         >
-          Click to enable sound
+          {t('enableSound')}
         </button>
       )}
     </div>
@@ -150,13 +165,14 @@ export function Display({ initial }: { initial: PublicDisplayResponse }) {
 const label = (t: QueueTokenRef) => (t.isPriority ? 'E' : String(t.tokenNo));
 
 function DoctorColumn({ doctor, flashing }: { doctor: Doctor; flashing: boolean }) {
+  const t = useTranslations('Display');
   const s = doctor.snapshot;
   const note = !s
-    ? 'Not started yet'
+    ? t('notStarted')
     : s.status === 'CLOSED'
-      ? 'Closed for today'
+      ? t('closed')
       : s.status === 'PAUSED'
-        ? 'On a short break'
+        ? t('break')
         : null;
 
   return (
@@ -168,7 +184,7 @@ function DoctorColumn({ doctor, flashing }: { doctor: Doctor; flashing: boolean 
     >
       <h2 className="text-[clamp(1.5rem,2.6vw,3rem)] font-semibold">{doctor.name}</h2>
       <p className="text-[clamp(1rem,1.6vw,2rem)] uppercase tracking-widest text-slate-300">
-        Now serving
+        {t('nowServing')}
       </p>
       <p
         className="text-[clamp(5rem,14vw,16rem)] font-black leading-none tabular-nums"
@@ -180,12 +196,14 @@ function DoctorColumn({ doctor, flashing }: { doctor: Doctor; flashing: boolean 
       {s && s.status !== 'CLOSED' && (
         <div className="mt-auto w-full">
           <p className="text-[clamp(1rem,1.6vw,2rem)] uppercase tracking-widest text-slate-300">
-            Next
+            {t('next')}
           </p>
           <p className="text-[clamp(2rem,4vw,5rem)] font-bold tabular-nums">
             {s.next.length ? s.next.map(label).join('  ·  ') : '—'}
           </p>
-          <p className="text-[clamp(1rem,1.6vw,2rem)] text-slate-400">{s.waitingCount} waiting</p>
+          <p className="text-[clamp(1rem,1.6vw,2rem)] text-slate-400">
+            {t('waiting', { count: s.waitingCount })}
+          </p>
         </div>
       )}
     </section>
@@ -193,13 +211,13 @@ function DoctorColumn({ doctor, flashing }: { doctor: Doctor; flashing: boolean 
 }
 
 /** Clinic-time clock, updated every 10 s. Null on the server (no hydration mismatch). */
-function useClock(): string | null {
+function useClock(locale: Locale): string | null {
   return useSyncExternalStore(
     (onChange) => {
       const t = setInterval(onChange, 10_000);
       return () => clearInterval(t);
     },
-    () => formatTime(new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString()),
+    () => formatTime(new Date(Math.floor(Date.now() / 60_000) * 60_000).toISOString(), locale),
     () => null,
   );
 }

@@ -78,3 +78,16 @@ export function PatientShell({ children }: { children: ReactNode }) {
     </main>
   );
 }
+
+/**
+ * Suspense fallback with no words: the static shell can't know the patient's language (D-47).
+ */
+export function LoadingBlock() {
+  return (
+    <div aria-busy="true" className="flex animate-pulse flex-col gap-3" aria-hidden="true">
+      <div className="h-8 w-2/3 rounded-lg bg-slate-200" />
+      <div className="h-24 rounded-xl bg-slate-100" />
+      <div className="h-24 rounded-xl bg-slate-100" />
+    </div>
+  );
+}

@@ -3,6 +3,7 @@ import { prisma } from '../db/prisma';
 import { logger } from '../lib/logger';
 import { getNotifier, type Notifier } from './notifier';
 import { almostTurnMessage } from './templates';
+import { telegramText } from './telegramText';
 
 /**
  * A notification to deliver, shaped like a queue job so QueueForge (or any job runner) can take
@@ -55,6 +56,7 @@ export async function runNotifyJob(job: NotifyJob, deps: NotifyDeps = {}): Promi
         patientPhone: true,
         notifyChannel: true,
         notifyAddress: true,
+        lang: true,
         queueDay: { select: { doctor: { select: { name: true } } } },
       },
     });
@@ -75,11 +77,19 @@ export async function runNotifyJob(job: NotifyJob, deps: NotifyDeps = {}): Promi
       return 'SKIPPED';
     }
 
-    const message = almostTurnMessage({
-      tokenNo: token.tokenNo,
-      doctorName: token.queueDay.doctor.name,
-      link: `${env.WEB_URL}/t/${token.id}`,
-    });
+    const link = `${env.WEB_URL}/t/${token.id}`;
+    // Telegram speaks the patient's language; SMS keeps the one English DLT template (D-47).
+    const message =
+      notifier.channel === 'telegram'
+        ? (() => {
+            const text = telegramText(token.lang);
+            return text.almostTurn(text.who(token.tokenNo, token.queueDay.doctor.name), link);
+          })()
+        : almostTurnMessage({
+            tokenNo: token.tokenNo,
+            doctorName: token.queueDay.doctor.name,
+            link,
+          });
     const res = await notifier.send(to, message, job.type);
     if (res.ok) {
       logger.info({ ...log, providerId: res.providerId }, 'NOTIFY_SENT');

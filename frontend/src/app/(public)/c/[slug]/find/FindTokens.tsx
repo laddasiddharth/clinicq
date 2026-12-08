@@ -1,18 +1,17 @@
 'use client';
 
 import { type FindTokensResponse, PhoneSchema, type TokenView } from '@clinicq/shared';
+import { useLocale, useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { type FormEvent, useState } from 'react';
 import { Alert, Button, TextField } from '@/components/ui';
-import { api, ApiError } from '@/lib/api';
+import { api } from '@/lib/api';
+import { useErrorText } from '@/lib/errorText';
 import { formatDate } from '@/lib/format';
 import { CodeStep, type CodeRequest, requestCode } from '../CodeStep';
 
-const STATUS_LABEL: Partial<Record<TokenView['status'], string>> = {
-  WAITING: 'Waiting',
-  CALLED: 'Your turn now',
-  SKIPPED: 'Missed — speak to reception',
-};
+/** Statuses a found token can have, with a label (D-33). */
+const LABELLED = new Set<TokenView['status']>(['WAITING', 'CALLED', 'SKIPPED']);
 
 /**
  * "Find my token" (Phase 3.4, D-33): phone → SMS code → today's active tokens at this clinic
@@ -20,6 +19,11 @@ const STATUS_LABEL: Partial<Record<TokenView['status'], string>> = {
  * each linking to its live page. Always needs the code, even when taking a token doesn't.
  */
 export function FindTokens({ slug }: { slug: string }) {
+  const t = useTranslations('Find');
+  const tc = useTranslations('Clinic');
+  const tf = useTranslations('Fields');
+  const locale = useLocale();
+  const errorText = useErrorText();
   const [phone, setPhone] = useState('');
   const [phoneError, setPhoneError] = useState<string | undefined>();
   const [formError, setFormError] = useState<string | null>(null);
@@ -32,7 +36,7 @@ export function FindTokens({ slug }: { slug: string }) {
     if (sending) return;
     const parsed = PhoneSchema.safeParse(phone);
     if (!parsed.success) {
-      setPhoneError(parsed.error.issues[0]?.message ?? 'Enter a valid 10-digit mobile number');
+      setPhoneError(tf('phone'));
       return;
     }
     setPhoneError(undefined);
@@ -41,9 +45,7 @@ export function FindTokens({ slug }: { slug: string }) {
     try {
       setCodeRequest(await requestCode(parsed.data));
     } catch (err) {
-      setFormError(
-        err instanceof ApiError ? err.message : 'Could not send the code. Please try again.',
-      );
+      setFormError(errorText(err));
     } finally {
       setSending(false);
     }
@@ -52,27 +54,29 @@ export function FindTokens({ slug }: { slug: string }) {
   if (tokens) {
     return (
       <section className="flex flex-col gap-4">
-        <h2 className="text-xl font-semibold">Your tokens</h2>
+        <h2 className="text-xl font-semibold">{t('yourTokens')}</h2>
         {tokens.length === 0 ? (
-          <Alert tone="info">No active tokens or bookings for this number.</Alert>
+          <Alert tone="info">{t('none')}</Alert>
         ) : (
           <ul className="flex flex-col gap-3">
-            {tokens.map((t) => (
-              <li key={t.id}>
+            {tokens.map((token) => (
+              <li key={token.id}>
                 <Link
-                  href={`/t/${t.id}`}
+                  href={`/t/${token.id}`}
                   className="flex min-h-12 items-center gap-4 rounded-xl border border-slate-300 p-4 hover:border-teal-700"
                 >
                   <span className="text-4xl font-bold tabular-nums">
-                    {t.isPriority ? 'E' : t.tokenNo}
+                    {token.isPriority ? 'E' : token.tokenNo}
                   </span>
                   <span className="flex flex-col">
-                    <span className="text-xl font-semibold">{t.patientName}</span>
+                    <span className="text-xl font-semibold">{token.patientName}</span>
                     <span className="text-slate-600">
-                      {t.doctor.name} ·{' '}
-                      {t.isFuture
-                        ? `Booked for ${formatDate(t.date)}`
-                        : (STATUS_LABEL[t.status] ?? t.status)}
+                      {token.doctor.name} ·{' '}
+                      {token.isFuture
+                        ? t('bookedFor', { date: formatDate(token.date, locale) })
+                        : LABELLED.has(token.status)
+                          ? t(`status.${token.status as 'WAITING' | 'CALLED' | 'SKIPPED'}`)
+                          : token.status}
                     </span>
                   </span>
                 </Link>
@@ -81,7 +85,7 @@ export function FindTokens({ slug }: { slug: string }) {
           </ul>
         )}
         <Link href={`/c/${slug}`} className="min-h-12 text-teal-800 underline">
-          Take a new token
+          {t('takeNew')}
         </Link>
       </section>
     );
@@ -93,8 +97,8 @@ export function FindTokens({ slug }: { slug: string }) {
         request={codeRequest}
         onResent={setCodeRequest}
         onBack={() => setCodeRequest(null)}
-        submitText="Verify and show my tokens"
-        busyText="Finding your tokens…"
+        submitText={t('verifyAndShow')}
+        busyText={t('finding')}
         onVerified={async ({ otpTicket }) => {
           try {
             const res = await api<FindTokensResponse>(
@@ -104,9 +108,7 @@ export function FindTokens({ slug }: { slug: string }) {
             setTokens(res.tokens);
           } catch (err) {
             setCodeRequest(null);
-            setFormError(
-              err instanceof ApiError ? err.message : 'Something went wrong. Please try again.',
-            );
+            setFormError(errorText(err));
           }
         }}
       />
@@ -115,13 +117,10 @@ export function FindTokens({ slug }: { slug: string }) {
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
-      <p className="text-slate-700">
-        Lost the link to your token? Enter the mobile number you used. We&apos;ll send a code to
-        check it&apos;s yours.
-      </p>
+      <p className="text-slate-700">{t('intro')}</p>
       <TextField
         id="findPhone"
-        label="Mobile number"
+        label={tc('mobileNumber')}
         type="tel"
         inputMode="tel"
         autoComplete="tel"
@@ -132,10 +131,10 @@ export function FindTokens({ slug }: { slug: string }) {
       />
       {formError && <Alert>{formError}</Alert>}
       <Button type="submit" disabled={sending}>
-        {sending ? 'Sending code…' : 'Send code'}
+        {sending ? tc('sendingCode') : tc('sendCode')}
       </Button>
       <Link href={`/c/${slug}`} className="min-h-12 text-teal-800 underline">
-        Back to the clinic
+        {t('backToClinic')}
       </Link>
     </form>
   );

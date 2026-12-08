@@ -10,6 +10,7 @@ import {
   type PublicDoctor,
   type QueueStatus,
   type TokenStatus,
+  type TokenMessageCode,
   type TokenView,
 } from '@clinicq/shared';
 import { prisma } from '../../db/prisma';
@@ -180,6 +181,15 @@ export async function getTokenView(tokenId: string, now: Date = new Date()): Pro
     ? estimateFor(peopleAhead, await loadEstimateContext(prisma, queueDay.id, now))
     : null;
 
+  const messageCode = tokenMessageCode({
+    status: token.status,
+    queueStatus: queueDay.status,
+    peopleAhead,
+    isPast,
+    isFuture,
+    doctorActive: doctor.isActive,
+    doctorAbsent: queueDay.status === 'CLOSED' && (await closedAsAbsent(queueDay.id)),
+  });
   return {
     id: token.id,
     tokenNo: token.tokenNo,
@@ -202,15 +212,8 @@ export async function getTokenView(tokenId: string, now: Date = new Date()): Pro
       : null,
     peopleAhead,
     estimate,
-    message: tokenMessage({
-      status: token.status,
-      queueStatus: queueDay.status,
-      peopleAhead,
-      isPast,
-      isFuture,
-      doctorActive: doctor.isActive,
-      doctorAbsent: queueDay.status === 'CLOSED' && (await closedAsAbsent(queueDay.id)),
-    }),
+    message: messageCode ? TOKEN_MESSAGES_EN[messageCode] : null,
+    messageCode,
     alerts: telegramAlerts(token),
   };
 }
@@ -249,36 +252,50 @@ async function closedAsAbsent(queueDayId: string): Promise<boolean> {
 }
 
 /** The one-line status shown on the patient's token page (D-18). null = just show the numbers. */
-export function tokenMessage(m: MessageInput): string | null {
-  if (m.status === 'DONE') return 'Consultation done. Get well soon.';
-  if (m.isPast) return 'This token was for an earlier day.';
+/** The status line's meaning (D-47); null when there's nothing to say. */
+export function tokenMessageCode(m: MessageInput): TokenMessageCode | null {
+  if (m.status === 'DONE') return 'DONE';
+  if (m.isPast) return 'PAST';
   if (m.isFuture) {
-    if (m.status === 'CANCELLED') return 'This booking was cancelled.';
-    return m.doctorActive ? null : 'Doctor unavailable, please contact the clinic.';
+    if (m.status === 'CANCELLED') return 'BOOKING_CANCELLED';
+    return m.doctorActive ? null : 'DOCTOR_UNAVAILABLE';
   }
 
   switch (m.status) {
     case 'CALLED':
-      return "It's your turn. Please go in.";
+      return 'YOUR_TURN';
     case 'SKIPPED':
-      return 'You missed your turn. Please speak to the reception desk.';
+      return 'MISSED';
     case 'CANCELLED':
-      if (m.queueStatus !== 'CLOSED') return 'This token was cancelled.';
-      return m.doctorAbsent
-        ? 'Doctor unavailable today, please contact the clinic.'
-        : 'Clinic closed for today.';
+      if (m.queueStatus !== 'CLOSED') return 'CANCELLED';
+      return m.doctorAbsent ? 'DOCTOR_UNAVAILABLE_TODAY' : 'CLINIC_CLOSED';
     case 'WAITING':
-      if (!m.doctorActive || m.doctorAbsent) {
-        return 'Doctor unavailable today, please contact the clinic.';
-      }
-      if (m.queueStatus === 'CLOSED') return 'Clinic closed for today.';
-      if (m.queueStatus === 'PAUSED') {
-        return m.peopleAhead === 0
-          ? "Doctor on a short break. You're next."
-          : 'Doctor on a short break.';
-      }
-      return m.peopleAhead === 0 ? "You're next." : null;
+      if (!m.doctorActive || m.doctorAbsent) return 'DOCTOR_UNAVAILABLE_TODAY';
+      if (m.queueStatus === 'CLOSED') return 'CLINIC_CLOSED';
+      if (m.queueStatus === 'PAUSED') return m.peopleAhead === 0 ? 'BREAK_NEXT' : 'BREAK';
+      return m.peopleAhead === 0 ? 'NEXT' : null;
   }
+}
+
+/** The English status line, sent as `TokenView.message`; the page translates by code (D-47). */
+export const TOKEN_MESSAGES_EN: Record<TokenMessageCode, string> = {
+  DONE: 'Consultation done. Get well soon.',
+  PAST: 'This token was for an earlier day.',
+  BOOKING_CANCELLED: 'This booking was cancelled.',
+  DOCTOR_UNAVAILABLE: 'Doctor unavailable, please contact the clinic.',
+  DOCTOR_UNAVAILABLE_TODAY: 'Doctor unavailable today, please contact the clinic.',
+  YOUR_TURN: "It's your turn. Please go in.",
+  MISSED: 'You missed your turn. Please speak to the reception desk.',
+  CANCELLED: 'This token was cancelled.',
+  CLINIC_CLOSED: 'Clinic closed for today.',
+  BREAK: 'Doctor on a short break.',
+  BREAK_NEXT: "Doctor on a short break. You're next.",
+  NEXT: "You're next.",
+};
+
+export function tokenMessage(m: MessageInput): string | null {
+  const code = tokenMessageCode(m);
+  return code ? TOKEN_MESSAGES_EN[code] : null;
 }
 
 /**

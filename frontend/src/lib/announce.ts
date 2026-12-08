@@ -1,9 +1,10 @@
 'use client';
 
 /**
- * Waiting-room sound (D-27): a chime made with the Web Audio API (no audio file) and an
- * en-IN spoken announcement. Browsers block both until the page has had a user gesture, unless
- * the kiosk browser allows autoplay (Chrome: --autoplay-policy=no-user-gesture-required).
+ * Waiting-room sound (D-27): a chime made with the Web Audio API (no audio file) and a spoken
+ * announcement in the page's language when the device has a voice for it, else en-IN (D-47).
+ * Browsers block both until the page has had a user gesture, unless the kiosk browser allows
+ * autoplay (Chrome: --autoplay-policy=no-user-gesture-required).
  */
 
 let ctx: AudioContext | null = null;
@@ -56,13 +57,19 @@ export function announcementText(tokenNo: number, isPriority: boolean, doctorNam
   return isPriority ? `Emergency patient, ${doctorName}` : `Token ${tokenNo}, ${doctorName}`;
 }
 
-/** Speak in an Indian-English voice if the device has one. Safe to call when unsupported. */
-export function speak(text: string): void {
-  if (typeof speechSynthesis === 'undefined') return;
+/**
+ * Speak `text` in `lang` (BCP 47, e.g. `te-IN`). English always speaks, with an en-IN voice if
+ * the device has one. Other languages speak only when the device has a voice for them; returns
+ * false otherwise, so the caller can say it in English instead (D-47). Safe when unsupported.
+ */
+export function speak(text: string, lang = 'en-IN'): boolean {
+  if (typeof speechSynthesis === 'undefined') return false;
+  const voice = speechSynthesis.getVoices().find((v) => v.lang.replace('_', '-') === lang);
+  if (!voice && !lang.startsWith('en')) return false;
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = 'en-IN';
-  const voice = speechSynthesis.getVoices().find((v) => v.lang.replace('_', '-') === 'en-IN');
+  u.lang = lang;
   if (voice) u.voice = voice;
   u.rate = 0.9;
   speechSynthesis.speak(u);
+  return true;
 }

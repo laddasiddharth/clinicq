@@ -193,6 +193,7 @@ describeDb('public reads', () => {
       peopleAhead: 2,
       estimate: { lowMin: 10, highMin: 20, avgConsultMinutes: 8, paused: false },
       message: null,
+      messageCode: null,
       alerts: { telegramUrl: null, telegramLinked: false },
     });
     // Nobody else's name, and not even this patient's phone.
@@ -211,6 +212,7 @@ describeDb('public reads', () => {
       peopleAhead: 0,
       estimate: null,
       message: "It's your turn. Please go in.",
+      messageCode: 'YOUR_TURN', // the page translates by code (D-47)
       queue: { currentTokenNo: 1 },
     });
     v = await view(ids[1]!);

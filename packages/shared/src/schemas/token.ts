@@ -1,5 +1,6 @@
 import type { StaffQueueSnapshot } from '../events/types';
 import { z } from 'zod';
+import { LOCALES } from '../locales';
 import type { TokenStatus } from './enums';
 import { PhoneSchema } from './phone';
 
@@ -23,6 +24,8 @@ export const CreateTokenInput = z.object({
   patientPhone: PhoneSchema,
   otpTicket: z.string().optional(),
   day: BookingDay.default('today'),
+  /** The page's language: Telegram alerts use it (D-47). */
+  lang: z.enum(LOCALES).default('en'),
 });
 export type CreateTokenInput = z.infer<typeof CreateTokenInput>;
 

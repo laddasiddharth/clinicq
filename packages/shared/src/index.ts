@@ -11,3 +11,4 @@ export * from './utils/slug';
 export * from './schemas/admin';
 export * from './schemas/reports';
 export * from './utils/scrub';
+export * from './locales';

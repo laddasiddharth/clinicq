@@ -1,24 +1,31 @@
 import type { Metadata } from 'next';
+import { getTranslations } from 'next-intl/server';
 import { Suspense } from 'react';
-import { PatientShell } from '@/components/ui';
+import { PatientIntl } from '@/components/PatientIntl';
+import { LoadingBlock, PatientShell } from '@/components/ui';
 import { FindTokens } from './FindTokens';
 
 export const metadata: Metadata = { title: 'Find my token' };
 
-// Params are request-time, so they're read inside <Suspense> (cacheComponents).
+// Params and the language (D-47) are request-time, so they're read inside <Suspense>.
 async function FindContent({ params }: { params: PageProps<'/c/[slug]/find'>['params'] }) {
   const { slug } = await params;
-  return <FindTokens slug={slug} />;
+  const t = await getTranslations('Find');
+  return (
+    <PatientIntl namespaces={['Find', 'Code', 'Fields', 'Clinic']}>
+      <header>
+        <h1 className="text-3xl font-bold">{t('title')}</h1>
+      </header>
+      <FindTokens slug={slug} />
+    </PatientIntl>
+  );
 }
 
 /** "Find my token" (F3 lost link, Phase 3.4): phone → code → today's tokens at this clinic. */
 export default function FindTokenPage({ params }: PageProps<'/c/[slug]/find'>) {
   return (
     <PatientShell>
-      <header>
-        <h1 className="text-3xl font-bold">Find my token</h1>
-      </header>
-      <Suspense fallback={<p className="text-slate-500">Loading…</p>}>
+      <Suspense fallback={<LoadingBlock />}>
         <FindContent params={params} />
       </Suspense>
     </PatientShell>

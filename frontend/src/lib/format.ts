@@ -1,17 +1,14 @@
-import type { WaitEstimate } from '@clinicq/shared';
+import type { Locale } from '@clinicq/shared/locales';
 
 /** Clinics are in India for now; payloads carry instants, the page shows clinic-local times. */
-const CLINIC_TZ = 'Asia/Kolkata';
+export const CLINIC_TZ = 'Asia/Kolkata';
 
-/** "15–20 min", or "under 5 min" for the smallest range. */
-export function formatWait(estimate: WaitEstimate): string {
-  if (estimate.lowMin === 0 && estimate.highMin <= 5) return 'under 5 min';
-  return `${estimate.lowMin}–${estimate.highMin} min`;
-}
+/** Indian conventions in the page's language (D-47): `te-IN`, `hi-IN`, `en-IN`. */
+const intl = (locale: Locale) => `${locale}-IN`;
 
 /** "10:30 am" in clinic time. */
-export function formatTime(iso: string): string {
-  return new Date(iso).toLocaleTimeString('en-IN', {
+export function formatTime(iso: string, locale: Locale = 'en'): string {
+  return new Date(iso).toLocaleTimeString(intl(locale), {
     hour: 'numeric',
     minute: '2-digit',
     timeZone: CLINIC_TZ,
@@ -19,8 +16,8 @@ export function formatTime(iso: string): string {
 }
 
 /** "Fri 4 Dec, 10:00 am" in clinic time. */
-export function formatDayTime(iso: string): string {
-  return new Date(iso).toLocaleString('en-IN', {
+export function formatDayTime(iso: string, locale: Locale = 'en'): string {
+  return new Date(iso).toLocaleString(intl(locale), {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -31,16 +28,11 @@ export function formatDayTime(iso: string): string {
 }
 
 /** "Friday 4 Dec" for a clinic-local date "yyyy-MM-dd" (a token's day, D-40). */
-export function formatDate(ymd: string): string {
-  return new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-IN', {
+export function formatDate(ymd: string, locale: Locale = 'en'): string {
+  return new Date(`${ymd}T00:00:00Z`).toLocaleDateString(intl(locale), {
     weekday: 'long',
     day: 'numeric',
     month: 'short',
     timeZone: 'UTC',
   });
-}
-
-/** "1 person" / "3 people". */
-export function people(n: number): string {
-  return n === 1 ? '1 person' : `${n} people`;
 }

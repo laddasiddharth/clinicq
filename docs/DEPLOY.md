@@ -87,6 +87,7 @@ The service is defined in [`render.yaml`](../render.yaml) (a Render Blueprint).
 - **Preview deployments** have their own URLs, which the backend's CORS (`WEB_ORIGIN`, one origin) doesn't allow: pages load and REST works through the rewrite, but live updates don't connect. Test live features on the production URL.
 - **Staff cookies** are first-party: the browser only ever talks to the Vercel domain for `/api` (D-13). The socket authenticates with a ticket, not the cookie (D-21).
 - **Rate limits look global** (everyone gets 429 together): `PROXY_SECRET` is missing or differs between Vercel and Render.
+- **TV language**: the TV has no language buttons. Open `/display/<slug>?lang=te` (or `hi`) once on the TV; the choice is kept in a cookie for a year (D-47). Telugu/Hindi announcements need a matching voice on the TV, otherwise it speaks English.
 
 ## Monitoring
 
