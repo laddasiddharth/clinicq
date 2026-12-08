@@ -343,11 +343,11 @@ At the time of writing that is 36 shared, 299 backend and 427 frontend tests, pl
 
 The frontend and backend deploy independently:
 
-- **Backend → Render** with [render.yaml](render.yaml). Build `npm ci && npm -w backend run build`, pre-deploy `npm -w backend run db:deploy`, start `npm -w backend start`. Health checks are `/health` (process) and `/health/db` (database) (D-42).
+- **Backend → Render** with [render.yaml](render.yaml). Build `npm ci && npm -w backend run build`, start `npm -w backend run db:deploy && npm -w backend start` (migrations first). Health checks are `/health` (process) and `/health/db` (database) (D-42).
 - **Frontend → Vercel**, root directory `frontend`. Set `API_ORIGIN`, `NEXT_PUBLIC_SOCKET_URL` and `NEXT_PUBLIC_WEB_URL`.
 - **Database → Neon**: the pooled URL for the app, the direct URL for migrations.
 
-The step-by-step guide, including the things that break deploys, is [docs/DEPLOY.md](docs/DEPLOY.md). The pilot runs on Render's always-on Starter plan, because the free plan sleeps and the first patient of the morning would wait about a minute (D-44).
+The step-by-step guide, including the things that break deploys, is [docs/DEPLOY.md](docs/DEPLOY.md). It starts on Render's free plan, which sleeps after 15 idle minutes and takes about a minute to wake. Before real patients use it, move to the always-on Starter plan (D-44).
 
 **The public demo:** with `DEMO_RESET=true`, the backend builds the demo clinic at boot and rebuilds it every night at 02:30 IST. Anyone can try the reception panel with the demo logins, but account and clinic settings can't be changed (`403 DEMO_LOCKED`).
 

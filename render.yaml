@@ -6,14 +6,16 @@ services:
     name: clinicq-api
     runtime: node
     region: singapore # closest Render region to India
-    plan: starter # always on; Free sleeps when idle and has no pre-deploy command (D-44)
+    # Free for now (D-44, changed 2026-12-08): sleeps after 15 idle min. For the pilot switch to
+    # starter (always on) and move the migration back to preDeployCommand.
+    plan: free
     branch: main
     autoDeploy: true
     # Repo root: npm workspaces need the root package-lock. --include=dev because NODE_ENV is
     # production at build time too, and tsup / the prisma CLI are dev dependencies.
     buildCommand: npm ci --include=dev && npm -w backend run build
-    preDeployCommand: npm -w backend run db:deploy
-    startCommand: npm -w backend start
+    # Free has no pre-deploy step, so migrations run before the server starts.
+    startCommand: npm -w backend run db:deploy && npm -w backend start
     healthCheckPath: /health # process only; /health/db is for the uptime monitor (D-42)
     buildFilter:
       paths:
@@ -32,7 +34,7 @@ services:
         sync: false
       - key: WEB_URL
         sync: false
-      # Neon: pooled URL for the app, direct URL for migrations (pre-deploy).
+      # Neon: pooled URL for the app, direct URL for migrations (at start).
       - key: DATABASE_URL
         sync: false
       - key: DIRECT_URL
