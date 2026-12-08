@@ -6,7 +6,7 @@ services:
     name: clinicq-api
     runtime: node
     region: singapore # closest Render region to India
-    plan: starter # free sleeps when idle (cold start ~1 min); see 5.1 "cold starts"
+    plan: starter # always on; Free sleeps when idle and has no pre-deploy command (D-44)
     branch: main
     autoDeploy: true
     # Repo root: npm workspaces need the root package-lock. --include=dev because NODE_ENV is
@@ -55,3 +55,6 @@ services:
         sync: false
       - key: JOBS_ENABLED
         value: 'true'
+      # Error tracking (D-45); leave empty to turn off.
+      - key: SENTRY_DSN
+        sync: false

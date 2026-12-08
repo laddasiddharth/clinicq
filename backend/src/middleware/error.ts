@@ -2,6 +2,7 @@ import type { ErrorRequestHandler, RequestHandler } from 'express';
 import { ZodError, z } from 'zod';
 import { AppError } from '../lib/errors';
 import { logger } from '../lib/logger';
+import { captureError } from '../lib/sentry';
 
 export const notFoundHandler: RequestHandler = (req, res) => {
   res
@@ -28,5 +29,6 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     return;
   }
   logger.error({ err }, 'Unhandled error');
+  captureError(err);
   res.status(500).json({ error: { code: 'INTERNAL', message: 'Something went wrong' } });
 };

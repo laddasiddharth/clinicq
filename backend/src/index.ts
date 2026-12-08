@@ -1,3 +1,5 @@
+// First: error tracking starts before anything else loads (D-45; no-op without SENTRY_DSN).
+import { flushSentry } from './lib/sentry';
 import { createServer } from 'node:http';
 import { createApp } from './app';
 import { env } from './config/env';
@@ -38,6 +40,7 @@ async function shutdown(signal: string) {
   await telegram?.stop();
   httpServer.close();
   await prisma.$disconnect();
+  await flushSentry();
   process.exit(0);
 }
 process.on('SIGINT', () => void shutdown('SIGINT'));

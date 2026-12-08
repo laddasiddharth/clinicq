@@ -118,6 +118,8 @@ Telegram (3.5, D-34): with `NOTIFIER=telegram` the backend long-polls the bot (`
 |---|---|---|
 | web | Vercel | `NEXT_PUBLIC_SOCKET_URL` = server URL; rewrites `/api/:path*` → server; `proxy.ts` forwards the visitor's IP with `PROXY_SECRET` (D-43) |
 | server | Render (web service, `render.yaml`) | websockets on, health check `/health`; uptime monitor on `/health/db` (D-42). Steps: [DEPLOY.md](DEPLOY.md) |
-| db | Neon | pooled + direct URLs |
-| redis | Upstash | Phase 4+ |
+| db | Neon (Singapore, `prod` branch) | pooled + direct URLs; Free plan sleeps after 5 idle min, so nothing polls it every 5 min (D-38) |
+| redis | Upstash | only with 2+ backend instances (D-39); not used in the pilot |
+| errors | Sentry | both apps, scrubbed, off without a DSN (D-45) |
+| uptime | UptimeRobot / Better Stack | `/health` every 5 min, `/health/db` every 30 min |
 | CI | GitHub Actions | lint, typecheck, test (Postgres service container) |

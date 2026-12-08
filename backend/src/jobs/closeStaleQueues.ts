@@ -5,7 +5,7 @@ import { afterQueueChange } from '../modules/queues/queues.after';
 import { JOB_LOCKS, type JobResult, withJobLock } from './lock';
 
 /**
- * Every 5 minutes (D-38): close every queue day whose date is before its clinic's today,
+ * Hourly (D-38): close every queue day whose date is before its clinic's today,
  * with the D-11 cleanup (WAITING/SKIPPED → CANCELLED, CALLED → DONE, events). Each clinic's
  * queues close within minutes of its local midnight; a server that slept catches up.
  * Broadcasts after commit so open token pages and TVs show "closed".

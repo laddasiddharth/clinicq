@@ -47,6 +47,10 @@ export const EnvSchema = z
       .transform((v) => v === 'true'),
     /** Shared with the frontend (Vercel): trust its x-clinicq-client-ip header (D-43). */
     PROXY_SECRET: optional(z.string().min(32, 'PROXY_SECRET must be at least 32 characters')),
+    /** Error tracking (5.1, D-45). Empty = off. */
+    SENTRY_DSN: optional(z.url()),
+    /** Sentry environment name; default NODE_ENV. */
+    SENTRY_ENVIRONMENT: optional(z.string()),
     LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional(),
   })
   .superRefine((e, ctx) => {

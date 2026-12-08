@@ -1,5 +1,6 @@
 import cron from 'node-cron';
 import { logger } from '../lib/logger';
+import { captureError } from '../lib/sentry';
 import { closeStaleQueues } from './closeStaleQueues';
 import { runRetention } from './retention';
 
@@ -11,13 +12,16 @@ async function run(name: string, job: () => Promise<{ ran: boolean; result?: unk
     else logger.info({ job: name, ...(res.result as object) }, 'job done');
   } catch (err) {
     logger.error({ err, job: name }, 'job failed');
+    captureError(err, { job: name });
   }
 }
 
 /** Starts the housekeeping jobs (Phase 4.5, D-38). Returns a stop function for shutdown. */
 export function startJobs() {
   const tasks = [
-    cron.schedule('*/5 * * * *', () => run('closeStaleQueues', () => closeStaleQueues()), {
+    // Hourly, not every 5 min (D-38, changed 2026-12-08): Neon suspends an idle database after
+    // 5 min, and a 5-min job would keep it awake around the clock (Free plan: 100 CU-hours/month).
+    cron.schedule('5 * * * *', () => run('closeStaleQueues', () => closeStaleQueues()), {
       name: 'closeStaleQueues',
       noOverlap: true,
     }),

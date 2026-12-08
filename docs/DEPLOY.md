@@ -2,7 +2,24 @@
 
 The backend (Render) and the frontend (Vercel) deploy independently. The database is Neon. Phase 5.1 tasks fill this in one piece at a time.
 
-**Order the first time:** backend on Render → frontend on Vercel → put the Vercel URL into Render's `WEB_ORIGIN` / `WEB_URL` → copy Render's generated `PROXY_SECRET` into Vercel → redeploy both.
+**Order the first time:** database on Neon → backend on Render → frontend on Vercel → put the Vercel URL into Render's `WEB_ORIGIN` / `WEB_URL` → copy Render's generated `PROXY_SECRET` into Vercel → redeploy both.
+
+## Database on Neon
+
+1. Neon console → **New project**, region **AWS Asia Pacific (Singapore)** (`aws-ap-southeast-1`), next to the Render service. Postgres 16 or newer.
+2. Rename the default branch `main` to `prod` (or create a `prod` branch). Development and the test database stay on your machine; if you want a staging copy later, branch it from `prod`.
+3. **Connection details → Prisma**: copy both strings and add a connect timeout, because a suspended Neon compute takes a moment to wake up:
+   - `DATABASE_URL` = the **pooled** string (host contains `-pooler`) + `&connect_timeout=15`
+   - `DIRECT_URL` = the **direct** string + `&connect_timeout=15`. Migrations (`prisma migrate deploy`, run before each Render deploy) need it: they can't run through the pooler.
+4. Nothing else to create: the first Render deploy applies every migration.
+
+**Compute budget (Free plan: 100 CU-hours a month, compute suspends after 5 idle minutes).** At the smallest size (0.25 CU) a compute that never sleeps uses about 180 CU-hours a month, so the database must be allowed to sleep:
+
+- Clinic hours keep it awake: about 12 h × 30 days × 0.25 CU ≈ 90 CU-hours. That's close to the limit.
+- Nightly it wakes for the hourly sweep (D-38) and anything that calls `/health/db`. Check that monitor no more often than every 30 minutes (see [Monitoring](#monitoring)); `/health` never touches the database (D-42).
+- When the monthly allowance runs out, Neon suspends the database until the next month. For the pilot, watch **Usage** in the Neon console during the first days. If it's on track for more than about 80 CU-hours, move to the Launch plan (pay per use) before the pilot week.
+
+**Upstash (Redis):** not needed. Redis only matters with two or more backend instances (D-39); the pilot runs one. When you add a second instance, create an Upstash Redis database in Singapore and set its `rediss://` URL as `REDIS_URL` on every instance.
 
 ## Backend on Render
 
@@ -39,7 +56,7 @@ The service is defined in [`render.yaml`](../render.yaml) (a Render Blueprint).
 
 ### Settings
 
-- **Region** Singapore (closest to India). **Plan** `starter`: the free plan sleeps after 15 min idle and takes about a minute to wake up, which a patient scanning the QR would see.
+- **Region** Singapore (closest to India). **Plan** `starter`, always on (D-44). The Free plan sleeps after 15 minutes without traffic and needs about a minute to wake, so the first patient of the morning would wait for it; while it sleeps the Telegram bot and the housekeeping jobs stop, and Free has no pre-deploy command, so migrations wouldn't run.
 - **WebSockets** work on Render web services without any setting. Use one instance: Socket.IO's polling fallback needs sticky sessions, which Render doesn't have (D-39). For several instances set `REDIS_URL` on each and `TELEGRAM_POLLING=false` on all but one.
 - **Health check** `/health` (process only). Point the uptime monitor at `/health/db` (D-42).
 - **Deploys** happen on every push to `main` that touches `backend/`, `packages/shared/` or the lockfile (`buildFilter`).
@@ -70,3 +87,26 @@ The service is defined in [`render.yaml`](../render.yaml) (a Render Blueprint).
 - **Preview deployments** have their own URLs, which the backend's CORS (`WEB_ORIGIN`, one origin) doesn't allow: pages load and REST works through the rewrite, but live updates don't connect. Test live features on the production URL.
 - **Staff cookies** are first-party: the browser only ever talks to the Vercel domain for `/api` (D-13). The socket authenticates with a ticket, not the cookie (D-21).
 - **Rate limits look global** (everyone gets 429 together): `PROXY_SECRET` is missing or differs between Vercel and Render.
+
+## Monitoring
+
+### Uptime
+
+Use any free uptime monitor (UptimeRobot, Better Stack). Alerts go to your phone or email.
+
+| Monitor            | URL                                        | Interval | Why                                                                                                                       |
+| ------------------ | ------------------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Backend up         | `https://<service>.onrender.com/health`    | 5 min    | process is running; never touches the database (D-42)                                                                     |
+| Database reachable | `https://<service>.onrender.com/health/db` | 30 min   | `SELECT 1`, 503 when Neon can't be reached. Not more often: each call wakes a sleeping database (see Neon compute budget) |
+| Web app            | `https://<vercel-url>/login`               | 5 min    | the frontend is served                                                                                                    |
+
+Render also emails the account owner when a deploy fails or the health check keeps failing.
+
+### Errors (Sentry)
+
+1. Create a free Sentry account and two projects: **Node** (`clinicq-api`) and **Next.js** (`clinicq-web`).
+2. Render → `SENTRY_DSN` = the Node project's DSN. Optional: `SENTRY_ENVIRONMENT=production`.
+3. Vercel → `SENTRY_DSN` and `NEXT_PUBLIC_SENTRY_DSN` = the Next.js project's DSN. Optional, for readable stack traces: `SENTRY_AUTH_TOKEN` (Sentry → Settings → Auth Tokens), `SENTRY_ORG`, `SENTRY_PROJECT`. Redeploy: `NEXT_PUBLIC_SENTRY_DSN` is fixed at build.
+4. Sentry → each project → **Alerts**: email on every new issue.
+
+What's sent (D-45): errors only, no tracing or replay. No request bodies, headers, cookies or query strings, and every message and URL is scrubbed: token ids become `:id`, phone numbers `[phone]`, JWTs `[jwt]`, the Telegram bot token `[redacted]`. The browser SDK loads after the page, so an error in the first moment of a page load isn't reported.
