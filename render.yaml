@@ -1,4 +1,4 @@
-# Render Blueprint — ClinicQ backend (Phase 5.1). Steps and env notes: docs/DEPLOY.md.
+# Render Blueprint — ClinicQ backend. Steps and env notes: docs/DEPLOY.md.
 # Render dashboard → New → Blueprint → pick this repo. Secrets (sync: false) are asked for on
 # first sync; generateValue ones are created by Render and never leave it.
 services:

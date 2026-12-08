@@ -1,4 +1,4 @@
-# Pilot runbook (Phase 5.7)
+# Pilot runbook
 
 One clinic, seven days, real patients. The goal is numbers to show (patients served, estimate error, how many patients stepped out after an alert) and a list of what annoyed the receptionist. Log every evening in [PILOT_LOG.md](PILOT_LOG.md).
 

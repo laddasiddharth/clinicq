@@ -1,4 +1,4 @@
-# Pilot log (Phase 5.7)
+# Pilot log
 
 How to run the pilot: [PILOT.md](PILOT.md). One row per clinic day, written the same evening.
 

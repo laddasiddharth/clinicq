@@ -1,6 +1,6 @@
 # Deploying ClinicQ
 
-The backend (Render) and the frontend (Vercel) deploy independently. The database is Neon. Phase 5.1 tasks fill this in one piece at a time.
+The backend (Render) and the frontend (Vercel) deploy independently. The database is Neon.
 
 **Order the first time:** database on Neon → backend on Render → frontend on Vercel → put the Vercel URL into Render's `WEB_ORIGIN` / `WEB_URL` → copy Render's generated `PROXY_SECRET` into Vercel → redeploy both.
 

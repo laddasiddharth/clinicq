@@ -38,7 +38,7 @@ interface TokenView {                    // GET /public/tokens/:id
   peopleAhead: number; estimate: WaitEstimate | null;
   message: string | null;                // English: "Doctor on a short break", "Clinic closed for today", …
   messageCode: TokenMessageCode | null;  // the same message as a code (BREAK, CLINIC_CLOSED, YOUR_TURN, …): pages translate it (D-47)
-  alerts: { telegramUrl: string | null;   // t.me/<bot>?start=<id> while the bot runs (3.5, D-34)
+  alerts: { telegramUrl: string | null;   // t.me/<bot>?start=<id> while the bot runs (D-34)
             telegramLinked: boolean };
 }
 ```
@@ -69,35 +69,35 @@ interface TokenView {                    // GET /public/tokens/:id
 
 ## Public (no auth)
 
-| Method | Path | Body / query | Response | Phase |
-|---|---|---|---|---|
-| GET | `/public/clinics/:slug` | — | **PublicClinicResponse** `{ clinic: {name, address, slug}, doctors: [{id, name, specialty, isOpenNow, closedReason, nextOpenAt, waitingCount, tomorrowStartsAt}], otpRequired, otpAvailable }`. `otpAvailable` = this server can send phone codes (SMS; in dev the console) — false hides "Find my token" (D-41). `otpRequired` = REQUIRE_OTP (3.3). Inactive doctors and doctors whose queue was closed today are left out. `isOpenNow` = taking tokens (60 min before a session until it ends); `closedReason` TOO_EARLY / CLOSED / NO_HOURS; `nextOpenAt` = next session start (ISO); `tomorrowStartsAt` = first session start tomorrow (ISO), null = no session, so no booking (D-40). Cached up to 30 s per backend process, dropped when one of the clinic's queues changes (D-46). 404 unknown slug | 1 |
-| POST | `/public/doctors/:doctorId/tokens` | **CreateTokenInput** `{ patientName, patientPhone, otpTicket?, day?, lang? }` — `day` `'today'` (default) / `'tomorrow'` (D-40); `lang` `en` (default) / `te` / `hi`, the page's language, stored on the token for Telegram alerts (D-47) | 201 **IssueTokenResponse** `{ token: { id, tokenNo, isPriority, status, queueDayId }, existing: false }`; 200 with `existing: true` for a duplicate (D-03). The page then loads `GET /public/tokens/:id`. Booking ahead (D-40): `today` before the session opens for tokens, or `tomorrow`, gives a token with source BOOKED and the next number of that day's queue (tomorrow's is created ahead); limits and duplicates count per day. Errors (409): `OUTSIDE_HOURS` (`details.reason` CLOSED / NO_HOURS + times; NO_SESSION = no session tomorrow), `QUEUE_FULL`, `QUEUE_CLOSED`, `PHONE_LIMIT`, `DOCTOR_UNAVAILABLE`; 401 `OTP_REQUIRED` (REQUIRE_OTP and no ticket), 401 `OTP_INVALID` (ticket expired, forged, or for another phone); 404 unknown doctor; 429 after 10 per IP per hour. A valid ticket sets `phoneVerified`; one ticket can take several tokens until it expires (D-32) | 1 (otpTicket required from 3) |
-| GET | `/public/tokens/:id` | — | `TokenView`. `estimate` only while WAITING today (none for a future booking: `isFuture`, `startsAt`, D-40); `peopleAhead` counts the CALLED patient + WAITING tokens called first; `message` per D-18. 404 unknown or malformed id | 1 |
-| DELETE | `/public/tokens/:id` | — | 200 `TokenView` (status CANCELLED). WAITING/SKIPPED → CANCELLED; already CANCELLED → 200 (no change); CALLED/DONE → 409 `INVALID_STATE`; 404 unknown or malformed id. No `expectedVersion` (D-23). | 2 |
-| GET | `/public/queues/:queueDayId` | — | `PublicQueueSnapshot` | 2 |
-| GET | `/public/clinics/:slug/display` | — | **PublicDisplayResponse** `{ clinic: {name, slug}, doctors: [{ id, name, snapshot: PublicQueueSnapshot \| null }] }` — every active doctor by name; `snapshot` null until today's queue exists; never creates queue days (D-26). 404 unknown slug | 2 |
-| POST | `/public/otp/send` | **OtpSendInput** `{ phone }` | 202 **OtpSendResponse** `{ requestId, expiresInSec: 300, resendAfterSec: 30 }`. 429 `RATE_LIMITED` after 3 per phone or 10 per IP per hour (DB counts, D-12); 503 `OTP_SEND_FAILED` (not counted, D-32); 503 `OTP_UNAVAILABLE` in production without an SMS notifier (D-41); 400 invalid phone | 3 |
-| POST | `/public/otp/verify` | **OtpVerifyInput** `{ requestId, code }` | 200 **OtpVerifyResponse** `{ otpTicket, expiresInSec: 600 }` (JWT, issuer `clinicq-otp`, `{phone}`). 400 `OTP_INVALID` with `details.reason` NOT_FOUND / WRONG_CODE (+ `attemptsLeft`) / EXPIRED / USED / TOO_MANY_ATTEMPTS (5 tries) | 3 |
-| POST | `/public/clinics/:slug/find-tokens` | **FindTokensInput** `{ otpTicket }` | 200 **FindTokensResponse** `{ tokens: TokenView[] }`: today's WAITING / CALLED / SKIPPED tokens for the ticket's phone at this clinic, then tomorrow's bookings (D-40), oldest first (may be empty). Always needs a ticket, whatever REQUIRE_OTP says (D-33). 401 `OTP_INVALID`; 400 no ticket; 404 unknown slug | 3 |
+| Method | Path | Body / query | Response |
+|---|---|---|---|
+| GET | `/public/clinics/:slug` | — | **PublicClinicResponse** `{ clinic: {name, address, slug}, doctors: [{id, name, specialty, isOpenNow, closedReason, nextOpenAt, waitingCount, tomorrowStartsAt}], otpRequired, otpAvailable }`. `otpAvailable` = this server can send phone codes (SMS; in dev the console) — false hides "Find my token" (D-41). `otpRequired` = REQUIRE_OTP. Inactive doctors and doctors whose queue was closed today are left out. `isOpenNow` = taking tokens (60 min before a session until it ends); `closedReason` TOO_EARLY / CLOSED / NO_HOURS; `nextOpenAt` = next session start (ISO); `tomorrowStartsAt` = first session start tomorrow (ISO), null = no session, so no booking (D-40). Cached up to 30 s per backend process, dropped when one of the clinic's queues changes (D-46). 404 unknown slug |
+| POST | `/public/doctors/:doctorId/tokens` | **CreateTokenInput** `{ patientName, patientPhone, otpTicket?, day?, lang? }` — `day` `'today'` (default) / `'tomorrow'` (D-40); `lang` `en` (default) / `te` / `hi`, the page's language, stored on the token for Telegram alerts (D-47) | 201 **IssueTokenResponse** `{ token: { id, tokenNo, isPriority, status, queueDayId }, existing: false }`; 200 with `existing: true` for a duplicate (D-03). The page then loads `GET /public/tokens/:id`. Booking ahead (D-40): `today` before the session opens for tokens, or `tomorrow`, gives a token with source BOOKED and the next number of that day's queue (tomorrow's is created ahead); limits and duplicates count per day. Errors (409): `OUTSIDE_HOURS` (`details.reason` CLOSED / NO_HOURS + times; NO_SESSION = no session tomorrow), `QUEUE_FULL`, `QUEUE_CLOSED`, `PHONE_LIMIT`, `DOCTOR_UNAVAILABLE`; 401 `OTP_REQUIRED` (REQUIRE_OTP and no ticket), 401 `OTP_INVALID` (ticket expired, forged, or for another phone); 404 unknown doctor; 429 after 10 per IP per hour. A valid ticket sets `phoneVerified`; one ticket can take several tokens until it expires (D-32) |
+| GET | `/public/tokens/:id` | — | `TokenView`. `estimate` only while WAITING today (none for a future booking: `isFuture`, `startsAt`, D-40); `peopleAhead` counts the CALLED patient + WAITING tokens called first; `message` per D-18. 404 unknown or malformed id |
+| DELETE | `/public/tokens/:id` | — | 200 `TokenView` (status CANCELLED). WAITING/SKIPPED → CANCELLED; already CANCELLED → 200 (no change); CALLED/DONE → 409 `INVALID_STATE`; 404 unknown or malformed id. No `expectedVersion` (D-23). |
+| GET | `/public/queues/:queueDayId` | — | `PublicQueueSnapshot` |
+| GET | `/public/clinics/:slug/display` | — | **PublicDisplayResponse** `{ clinic: {name, slug}, doctors: [{ id, name, snapshot: PublicQueueSnapshot \| null }] }` — every active doctor by name; `snapshot` null until today's queue exists; never creates queue days (D-26). 404 unknown slug |
+| POST | `/public/otp/send` | **OtpSendInput** `{ phone }` | 202 **OtpSendResponse** `{ requestId, expiresInSec: 300, resendAfterSec: 30 }`. 429 `RATE_LIMITED` after 3 per phone or 10 per IP per hour (DB counts, D-12); 503 `OTP_SEND_FAILED` (not counted, D-32); 503 `OTP_UNAVAILABLE` in production without an SMS notifier (D-41); 400 invalid phone |
+| POST | `/public/otp/verify` | **OtpVerifyInput** `{ requestId, code }` | 200 **OtpVerifyResponse** `{ otpTicket, expiresInSec: 600 }` (JWT, issuer `clinicq-otp`, `{phone}`). 400 `OTP_INVALID` with `details.reason` NOT_FOUND / WRONG_CODE (+ `attemptsLeft`) / EXPIRED / USED / TOO_MANY_ATTEMPTS (5 tries) |
+| POST | `/public/clinics/:slug/find-tokens` | **FindTokensInput** `{ otpTicket }` | 200 **FindTokensResponse** `{ tokens: TokenView[] }`: today's WAITING / CALLED / SKIPPED tokens for the ticket's phone at this clinic, then tomorrow's bookings (D-40), oldest first (may be empty). Always needs a ticket, whatever REQUIRE_OTP says (D-33). 401 `OTP_INVALID`; 400 no ticket; 404 unknown slug |
 
 ## Staff (cookie auth; all scoped to `req.staff.clinicId`)
 
-| Method | Path | Roles | Body | Response | Phase |
-|---|---|---|---|---|---|
-| GET | `/doctors` | all | — | `{ doctors: StaffDoctor[] }` (`id, name, specialty, isActive, dailyTokenLimit, avgConsultMinutes, hasHours, todayStatus`), my clinic only, active and inactive. `hasHours` / `todayStatus` (today's `QueueStatus` or null) added in 4.2 | 1 |
-| GET | `/doctors/:id/today` | all | — | `StaffQueueSnapshot` (creates today's queue if needed) | 1 |
-| POST | `/doctors/:id/tokens` | OWNER, RECEPTIONIST | **WalkInInput** `{ patientName, patientPhone?, isPriority? }` | 201 **WalkInResponse** `{ token, existing, overLimit }` (skips hours + daily limit; `overLimit` warns the panel). + `snapshot: StaffQueueSnapshot`. 409 `QUEUE_CLOSED` / `DOCTOR_UNAVAILABLE` / `PHONE_LIMIT` | 1 |
-| POST | `/queues/:queueDayId/next` | OWNER, RECEPTIONIST, DOCTOR(own) | **QueueActionInput** `{ expectedVersion }` | 200 `StaffQueueSnapshot` / 409 `STALE_STATE` with `details.snapshot` | 1 |
-| POST | `/tokens/:id/skip` | same | `{ expectedVersion }` | same | 1 |
-| POST | `/tokens/:id/recall` | same | `{ expectedVersion }` | same | 1 |
-| POST | `/tokens/:id/done` | same | `{ expectedVersion }` | same | 1 |
-| POST | `/queues/:queueDayId/pause` / `/resume` / `/close` | OWNER, RECEPTIONIST | `{ expectedVersion }` | same | 1 |
-| POST | `/queues/:queueDayId/undo` | OWNER, RECEPTIONIST | **UndoInput** `{ eventId, expectedVersion }` (`eventId` from `snapshot.undoable`) | same; 409 `UNDO_EXPIRED` | 1 |
+| Method | Path | Roles | Body | Response |
+|---|---|---|---|---|
+| GET | `/doctors` | all | — | `{ doctors: StaffDoctor[] }` (`id, name, specialty, isActive, dailyTokenLimit, avgConsultMinutes, hasHours, todayStatus`), my clinic only, active and inactive. `hasHours` / `todayStatus` (today's `QueueStatus` or null) |
+| GET | `/doctors/:id/today` | all | — | `StaffQueueSnapshot` (creates today's queue if needed) |
+| POST | `/doctors/:id/tokens` | OWNER, RECEPTIONIST | **WalkInInput** `{ patientName, patientPhone?, isPriority? }` | 201 **WalkInResponse** `{ token, existing, overLimit }` (skips hours + daily limit; `overLimit` warns the panel). + `snapshot: StaffQueueSnapshot`. 409 `QUEUE_CLOSED` / `DOCTOR_UNAVAILABLE` / `PHONE_LIMIT` |
+| POST | `/queues/:queueDayId/next` | OWNER, RECEPTIONIST, DOCTOR(own) | **QueueActionInput** `{ expectedVersion }` | 200 `StaffQueueSnapshot` / 409 `STALE_STATE` with `details.snapshot` |
+| POST | `/tokens/:id/skip` | same | `{ expectedVersion }` | same |
+| POST | `/tokens/:id/recall` | same | `{ expectedVersion }` | same |
+| POST | `/tokens/:id/done` | same | `{ expectedVersion }` | same |
+| POST | `/queues/:queueDayId/pause` / `/resume` / `/close` | OWNER, RECEPTIONIST | `{ expectedVersion }` | same |
+| POST | `/queues/:queueDayId/undo` | OWNER, RECEPTIONIST | **UndoInput** `{ eventId, expectedVersion }` (`eventId` from `snapshot.undoable`) | same; 409 `UNDO_EXPIRED` |
 
 Queue action errors (all 409 unless noted): `STALE_STATE` (`details.snapshot` = fresh `StaffQueueSnapshot`), `QUEUE_PAUSED` (call next), `QUEUE_CLOSED`, `INVALID_STATE` (skip/done a token that isn't CALLED, recall one that isn't SKIPPED). 403 role / DOCTOR on a colleague's queue, 404 other clinic. Repeating an action that is already done returns 200 without a version check (D-16).
 
-## Owner (Phase 4)
+## Owner
 
 In the public demo clinic (`clinics.is_demo`, D-49) every `POST`/`PATCH`/`DELETE` under `/staff` and `PATCH /clinics/me` returns 403 `DEMO_LOCKED`; reads, doctors, hours and queue actions work.
 
@@ -146,6 +146,6 @@ Connect: `io(NEXT_PUBLIC_SOCKET_URL, { transports: ['websocket', 'polling'], wit
 | S→C | `queue:staff-updated` | `StaffQueueSnapshot` → `queue:{id}:staff` |
 | S→C | `token:called` | `{ queueDayId, tokenNo, isPriority, doctorName }` (TV chime) → `queue:{id}` and `clinic:{clinicId}:display` |
 
-Sent after commit by every queue mutation: token issue (QR and walk-in; not for a duplicate), call next, skip, recall, done, pause, resume, close, undo — and patient cancel (Phase 2.3). Not awaited by the response; a failed broadcast is logged only (D-20).
+Sent after commit by every queue mutation: token issue (QR and walk-in; not for a duplicate), call next, skip, recall, done, pause, resume, close, undo — and patient cancel. Not awaited by the response; a failed broadcast is logged only (D-20).
 
 Client rules: on `connect` → re-join rooms → REST re-fetch. Ignore payloads whose `version` < local.

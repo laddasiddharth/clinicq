@@ -59,7 +59,7 @@ POST /queues/:queueDayId/next  { expectedVersion }
       INSERT events (...)  -- DONE for previous, CALLED for next
     })
  5. after commit: broadcastQueue(queueDayId)  → computes snapshot, emits to both rooms
- 6. after commit: notifications.checkAlmostTurn(queueDayId)  (Phase 3, fire-and-forget)
+ 6. after commit: notifications.checkAlmostTurn(queueDayId)  (fire-and-forget)
  7. respond 200 with staff snapshot (same shape as the staff socket payload)
 ```
 
@@ -109,9 +109,9 @@ paused → same numbers, flag `paused: true` (UI shows "Doctor on a short break"
 ## Auth
 
 - Staff: `POST /auth/login` → JWT (12 h expiry — one clinic shift) in `httpOnly; Secure; SameSite=Lax` cookie via the Next.js rewrite proxy. Payload `{ sub, clinicId, role, doctorId?, pwv }`; `pwv` fingerprints the password hash, and `requireAuth` re-reads the staff row on every request, so deactivation, role changes and password resets apply at once (D-36).
-- Patients: no account. The token's UUID in `/t/:tokenId` is the bearer capability. Cancel requires it. OTP (Phase 3) proves phone ownership at creation / for "Find my token".
+- Patients: no account. The token's UUID in `/t/:tokenId` is the bearer capability. Cancel requires it. OTP proves phone ownership at creation / for "Find my token".
 
-## Notifications (Phase 3)
+## Notifications
 
 ```ts
 interface Notifier {
@@ -127,14 +127,14 @@ interface Notifier {
 
 Implementations: `ConsoleNotifier` (dev default), `TelegramNotifier` (free), `Msg91Notifier` (DLT template). Selected by `NOTIFIER` env. Trigger after every committed queue change (`afterQueueChange`, D-31): find WAITING tokens with ≤ 2 ahead and `notified_at IS NULL` (skipped while PAUSED/CLOSED) → set `notified_at` in a conditional `UPDATE … WHERE notified_at IS NULL RETURNING` (claims it once) → send → on failure retry 3× after 1 s / 5 s / 30 s, re-checking the token each time (in-process `notifications/retry.ts`, job-shaped for QueueForge later; D-30). Tests swap the notifier with `setNotifier(spy)`.
 
-Telegram (3.5, D-34): with `NOTIFIER=telegram` the backend long-polls the bot (`notifications/telegram.bot.ts`; one process only). The token page links to `t.me/<bot>?start=<tokenId>`; "/start <tokenId>" stores the chat id in `tokens.notify_channel/notify_address`, "/stop" clears it. Alerts go to that chat; tokens without a linked chat get none. OTP codes can't use Telegram (D-32).
+Telegram (D-34): with `NOTIFIER=telegram` the backend long-polls the bot (`notifications/telegram.bot.ts`; one process only). The token page links to `t.me/<bot>?start=<tokenId>`; "/start <tokenId>" stores the chat id in `tokens.notify_channel/notify_address`, "/stop" clears it. Alerts go to that chat; tokens without a linked chat get none. OTP codes can't use Telegram (D-32).
 
 ## Day boundary (D-10, D-11)
 
 - QueueDay created lazily on first token (or first staff open) for `clinicToday(tz)`.
 - Cleanup: on the first request touching a doctor on a new date, close any older OPEN/PAUSED queue days (WAITING → CANCELLED, CALLED → DONE, status → CLOSED). Plus a `node-cron` sweep every 5 min that closes past days in each clinic's time zone, and nightly phone/OTP retention, each under an advisory lock (D-38, `backend/src/jobs/`).
 
-## Deploy (Phase 5)
+## Deploy
 
 | Piece  | Where                               | Notes                                                                                                                                   |
 | ------ | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
