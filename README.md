@@ -4,6 +4,18 @@
 
 Nobody installs an app and patients don't need accounts. One codebase serves any number of clinics.
 
+## Live demo
+
+**[clinicq-nu.vercel.app](https://clinicq-nu.vercel.app)**: try it with three browser tabs (or a phone and a laptop) side by side.
+
+| Try                       | Link                                                                      | Login                              |
+| ------------------------- | ------------------------------------------------------------------------- | ---------------------------------- |
+| Take a token (patient)    | [/c/demo-clinic](https://clinicq-nu.vercel.app/c/demo-clinic)             | none                               |
+| Run the queue (reception) | [/login](https://clinicq-nu.vercel.app/login) → Reception panel           | `reception@demo.test` / `demo1234` |
+| Waiting-room TV           | [/display/demo-clinic](https://clinicq-nu.vercel.app/display/demo-clinic) | none                               |
+
+Take a token, press **Call next** on the panel, and watch the token page and the TV change within a second. Other logins: `dr.rao@demo.test` (doctor view) and `owner@demo.test` (admin and reports), same password. The demo clinic resets every night at 02:30 IST and its accounts can't be changed. The backend runs on Render's free plan, so the first request after 15 idle minutes can take about a minute while it wakes up.
+
 | Patient's phone                                                                                        | Reception panel                                                                                  | Waiting-room TV                                                                                   |
 | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
 | ![A patient's token page showing their number and place in line](frontend/public/landing/patient.webp) | ![The reception panel with the queue and its action buttons](frontend/public/landing/panel.webp) | ![The TV display showing the current token for each doctor](frontend/public/landing/display.webp) |
@@ -14,6 +26,7 @@ The screenshots come from the built-in demo clinic (`npm -w e2e run screenshots`
 
 ## Contents
 
+- [Live demo](#live-demo)
 - [Why](#why)
 - [What it does](#what-it-does)
 - [Architecture](#architecture)
