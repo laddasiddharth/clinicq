@@ -1,6 +1,7 @@
 import { DEMO_CLINIC_SLUG, DEMO_LOGINS, DEMO_PASSWORD } from '@clinicq/shared/demo';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import QRCode from 'qrcode';
 
 export const metadata: Metadata = {
   title: { absolute: 'ClinicQ: live clinic queue on the patient’s phone' },
@@ -46,7 +47,16 @@ const shots = [
 
 const roleLabel = { RECEPTIONIST: 'Reception', DOCTOR: 'Doctor', OWNER: 'Owner' } as const;
 
-export default function Home() {
+/**
+ * The live demo's take-a-token link, from NEXT_PUBLIC_WEB_URL (fixed at build, D-29), so a
+ * visitor on a laptop can open the patient side on their phone. The QR is drawn here at build
+ * time: no client JS.
+ */
+const demoLink = `${new URL(process.env.NEXT_PUBLIC_WEB_URL || 'http://localhost:3000').origin}/c/${DEMO_CLINIC_SLUG}`;
+const demoLinkText = demoLink.replace(/^https?:\/\//, '');
+
+export default async function Home() {
+  const demoQr = await QRCode.toString(demoLink, { type: 'svg', margin: 1 });
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-16 px-5 py-8 text-lg">
       <header className="flex items-center justify-between">
@@ -132,6 +142,28 @@ export default function Home() {
           <Link href="/login" className={secondaryLink}>
             Log in as staff
           </Link>
+        </div>
+        <div className="flex items-center gap-5 rounded-xl border border-slate-200 bg-white p-4">
+          <div
+            role="img"
+            aria-label={`QR code for ${demoLinkText}`}
+            className="hidden w-32 shrink-0 sm:block [&>svg]:h-auto [&>svg]:w-full"
+            // reason: SVG markup generated locally by the qrcode package from our own URL.
+            dangerouslySetInnerHTML={{ __html: demoQr }}
+          />
+          <div className="flex min-w-0 flex-col gap-1">
+            <p className="font-semibold">
+              <span className="hidden sm:inline">Scan with your phone, or share the link</span>
+              <span className="sm:hidden">Share the patient link</span>
+            </p>
+            <a href={demoLink} className="break-all font-mono text-base text-teal-800 underline">
+              {demoLinkText}
+            </a>
+            <p className="text-base text-slate-600">
+              Opens the demo clinic’s take-a-token page, the same page patients reach from the QR
+              poster.
+            </p>
+          </div>
         </div>
         <div className="flex flex-col gap-2">
           <h3 className="font-semibold">Staff logins (password for all three: {DEMO_PASSWORD})</h3>
