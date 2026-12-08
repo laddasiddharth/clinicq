@@ -1,5 +1,5 @@
 /**
- * Tenant isolation (CLAUDE.md rule 5). Every staff route that takes a doctor, queue-day or
+ * Tenant isolation (rule 5 in docs/ARCHITECTURE.md). Every staff route that takes a doctor, queue-day or
  * token id must load it through one of these helpers before doing anything with it.
  *
  * - A row in another clinic, or a row that doesn't exist, → 404 NOT_FOUND. Never 403:

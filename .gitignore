@@ -12,7 +12,13 @@ next-env.d.ts
 .DS_Store
 *.log
 .vercel
-.claude/settings.local.json
 # Playwright (e2e/)
 test-results/
 playwright-report/
+
+# Local-only: AI assistant files and the build plan (kept on disk, not published)
+.claude/
+CLAUDE.md
+AGENTS.md
+docs/PLAN.md
+docs/phases/

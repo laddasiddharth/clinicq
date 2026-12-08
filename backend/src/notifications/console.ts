@@ -4,7 +4,7 @@ import type { Notifier } from './notifier';
 
 /**
  * Prints messages instead of sending them. Development: recipient and full text, so you can
- * read OTPs in the terminal (CLAUDE.md rule 10 allows exactly this). Production: masked phone
+ * read OTPs in the terminal (rule 10 in docs/ARCHITECTURE.md allows exactly this). Production: masked phone
  * and the message kind only — the text may hold an OTP (D-30).
  */
 export function createConsoleNotifier({ production }: { production: boolean }): Notifier {

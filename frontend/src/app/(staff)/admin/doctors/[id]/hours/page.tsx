@@ -4,7 +4,7 @@ import { HoursEditor } from './HoursEditor';
 
 export const metadata: Metadata = { title: 'Opening hours' };
 
-/** `params` is read inside Suspense (cacheComponents, see CLAUDE.md). */
+/** `params` is read inside Suspense (cacheComponents: reading it outside Suspense fails the build). */
 async function Editor({ params }: { params: PageProps<'/admin/doctors/[id]/hours'>['params'] }) {
   const { id } = await params;
   return <HoursEditor doctorId={id} />;

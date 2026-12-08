@@ -2,7 +2,7 @@
  * Short-lived cache of the public clinic page (`GET /public/clinics/:slug`, D-46).
  *
  * Absorbs the QR rush when a clinic opens: everyone scanning the poster within 30 s shares one
- * set of DB queries. Per process and nothing depends on it (CLAUDE.md rule 9): a restart only
+ * set of DB queries. Per process and nothing depends on it (rule 9 in docs/ARCHITECTURE.md): a restart only
  * costs a few cache misses. Entries are keyed by the slug as requested and remember their clinic,
  * so a queue change can drop every entry of that clinic (`forgetClinic`). Unknown slugs throw
  * before anything is stored, so the cache holds at most the clinics actually in use.

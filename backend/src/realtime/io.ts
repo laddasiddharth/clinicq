@@ -1,6 +1,6 @@
 /**
  * Socket.IO server (ARCHITECTURE "Real-time"). Server → client only: clients send nothing but
- * `join` / `leave` (CLAUDE.md rule 1). Queue changes go through REST, then `broadcast.ts`.
+ * `join` / `leave` (rule 1 in docs/ARCHITECTURE.md). Queue changes go through REST, then `broadcast.ts`.
  *
  * Staff identity is read once, at the handshake (D-19): a socket ticket in `auth.ticket` (D-21),
  * or else the session cookie (same-site setups such as localhost).

@@ -1,5 +1,20 @@
 # Architecture
 
+## Ground rules
+
+The code comments cite these as "rule N".
+
+1. **All queue mutations go through REST, inside one DB transaction, then broadcast.** Sockets are server→client only; queue changes are never accepted over a socket.
+2. **Serialize per queue with a row lock on `queue_days`** (`SELECT … FOR UPDATE`), not `SKIP LOCKED` on tokens, which lets two concurrent "call next" requests each grab a different token (D-01).
+3. **Optimistic concurrency:** every staff queue action sends `expectedVersion`; after taking the lock the server compares it with `queue_days.version` and returns `409 STALE_STATE` with the fresh state on a mismatch. Every mutation increments `version`.
+4. **Every state change writes an `events` row** with `fromStatus`/`toStatus` (for Undo and reports).
+5. **Tenant isolation:** every staff query filters by `req.staff.clinicId`, through the helpers in `backend/src/middleware/scopeClinic.ts`. A `clinicId` from the request body is never trusted.
+6. **"Today" is the clinic's local date** (`clinicToday(tz)`, `clinicNow(tz)` in `lib/time.ts`); the server runs in UTC.
+7. **Public payloads never contain full phone numbers or other patients' names.** Phones are masked with `lib/mask.ts` (`98xxxxx123`); public socket rooms get counts and token numbers only.
+8. **Every request body and query is validated with a Zod schema from `@clinicq/shared`**, and the frontend forms reuse the same schemas.
+9. **No in-memory state that matters.** A server restart loses nothing; clients re-fetch on reconnect.
+10. **OTPs are never stored in plain text** (hashes only), and OTPs and full phone numbers are never logged outside the console notifier in development.
+
 ## System diagram
 
 ```
@@ -60,6 +75,7 @@ UPDATE queue_days SET last_token_no = last_token_no + 1, version = version + 1
 -- check status/limit; if over limit throw (transaction rolls back the increment)
 INSERT INTO tokens (...token_no = last_token_no...)
 ```
+
 The `UPDATE … RETURNING` takes the row lock; the unique `(queue_day_id, token_no)` is the safety net.
 
 ## Wait estimate (`backend/src/lib/estimate.ts`, pure function, unit-tested)
@@ -74,15 +90,16 @@ low  = base + peopleAhead * avg * 0.85     → round down to 5
 high = base + peopleAhead * avg * 1.15     → round up to 5 (min width 5)
 paused → same numbers, flag `paused: true` (UI shows "Doctor on a short break")
 ```
+
 "People ahead" for token T = WAITING tokens that would be called before T using the call-next ordering, + 1 if someone is currently CALLED.
 
 ## Real-time
 
-| Room | Who joins | Payload |
-|---|---|---|
-| `queue:{queueDayId}` | patients, TV | `queue:updated` `PublicQueueSnapshot` (no names/phones), `token:called` |
-| `queue:{queueDayId}:staff` | authenticated staff of that clinic | `queue:staff-updated` `StaffQueueSnapshot` (full list, masked phones) |
-| `clinic:{clinicId}:display` | TV | lets one TV show all doctors of a clinic |
+| Room                        | Who joins                          | Payload                                                                 |
+| --------------------------- | ---------------------------------- | ----------------------------------------------------------------------- |
+| `queue:{queueDayId}`        | patients, TV                       | `queue:updated` `PublicQueueSnapshot` (no names/phones), `token:called` |
+| `queue:{queueDayId}:staff`  | authenticated staff of that clinic | `queue:staff-updated` `StaffQueueSnapshot` (full list, masked phones)   |
+| `clinic:{clinicId}:display` | TV                                 | lets one TV show all doctors of a clinic                                |
 
 - Client emits only `join` / `leave` with a room key; the server validates (staff rooms need a staff identity from the handshake: a 60 s socket ticket, or the session cookie on same-site setups — D-21).
 - On `connect` (incl. reconnect) client re-fetches via REST; socket events are hints, REST is truth.
@@ -100,9 +117,14 @@ paused → same numbers, flag `paused: true` (UI shows "Doctor on a short break"
 interface Notifier {
   readonly channel: 'console' | 'telegram' | 'msg91';
   // never throws: failures are { ok: false, error }
-  send(to: string, message: string, kind?: 'ALMOST_TURN' | 'OTP'): Promise<{ ok: boolean; providerId?: string; error?: string }>;
+  send(
+    to: string,
+    message: string,
+    kind?: 'ALMOST_TURN' | 'OTP',
+  ): Promise<{ ok: boolean; providerId?: string; error?: string }>;
 }
 ```
+
 Implementations: `ConsoleNotifier` (dev default), `TelegramNotifier` (free), `Msg91Notifier` (DLT template). Selected by `NOTIFIER` env. Trigger after every committed queue change (`afterQueueChange`, D-31): find WAITING tokens with ≤ 2 ahead and `notified_at IS NULL` (skipped while PAUSED/CLOSED) → set `notified_at` in a conditional `UPDATE … WHERE notified_at IS NULL RETURNING` (claims it once) → send → on failure retry 3× after 1 s / 5 s / 30 s, re-checking the token each time (in-process `notifications/retry.ts`, job-shaped for QueueForge later; D-30). Tests swap the notifier with `setNotifier(spy)`.
 
 Telegram (3.5, D-34): with `NOTIFIER=telegram` the backend long-polls the bot (`notifications/telegram.bot.ts`; one process only). The token page links to `t.me/<bot>?start=<tokenId>`; "/start <tokenId>" stores the chat id in `tokens.notify_channel/notify_address`, "/stop" clears it. Alerts go to that chat; tokens without a linked chat get none. OTP codes can't use Telegram (D-32).
@@ -114,12 +136,12 @@ Telegram (3.5, D-34): with `NOTIFIER=telegram` the backend long-polls the bot (`
 
 ## Deploy (Phase 5)
 
-| Piece | Where | Notes |
-|---|---|---|
-| web | Vercel | `NEXT_PUBLIC_SOCKET_URL` = server URL; rewrites `/api/:path*` → server; `proxy.ts` forwards the visitor's IP with `PROXY_SECRET` (D-43) |
-| server | Render (web service, `render.yaml`) | websockets on, health check `/health`; uptime monitor on `/health/db` (D-42). Steps: [DEPLOY.md](DEPLOY.md) |
-| db | Neon (Singapore, `prod` branch) | pooled + direct URLs; Free plan sleeps after 5 idle min, so nothing polls it every 5 min (D-38) |
-| redis | Upstash | only with 2+ backend instances (D-39); not used in the pilot |
-| errors | Sentry | both apps, scrubbed, off without a DSN (D-45) |
-| uptime | UptimeRobot / Better Stack | `/health` every 5 min, `/health/db` every 30 min |
-| CI | GitHub Actions | lint, typecheck, test (Postgres service container) |
+| Piece  | Where                               | Notes                                                                                                                                   |
+| ------ | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| web    | Vercel                              | `NEXT_PUBLIC_SOCKET_URL` = server URL; rewrites `/api/:path*` → server; `proxy.ts` forwards the visitor's IP with `PROXY_SECRET` (D-43) |
+| server | Render (web service, `render.yaml`) | websockets on, health check `/health`; uptime monitor on `/health/db` (D-42). Steps: [DEPLOY.md](DEPLOY.md)                             |
+| db     | Neon (Singapore, `prod` branch)     | pooled + direct URLs; Free plan sleeps after 5 idle min, so nothing polls it every 5 min (D-38)                                         |
+| redis  | Upstash                             | only with 2+ backend instances (D-39); not used in the pilot                                                                            |
+| errors | Sentry                              | both apps, scrubbed, off without a DSN (D-45)                                                                                           |
+| uptime | UptimeRobot / Better Stack          | `/health` every 5 min, `/health/db` every 30 min                                                                                        |
+| CI     | GitHub Actions                      | lint, typecheck, test (Postgres service container)                                                                                      |

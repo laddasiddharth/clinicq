@@ -1,4 +1,4 @@
-// ClinicQ — Prisma schema (corrected from the PRD; see docs/PLAN.md "Changes to the PRD")
+// ClinicQ — Prisma schema (corrected from the PRD; see docs/DECISIONS.md D-01 to D-05)
 // Tables and columns are snake_case in Postgres so raw SQL in the locking paths matches docs.
 
 generator client {

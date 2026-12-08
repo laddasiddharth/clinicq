@@ -1,6 +1,6 @@
 /**
  * Read-only views for patients (no login). Nothing here may expose another patient's name or
- * phone (CLAUDE.md rule 7): the clinic page has counts only, a token view has its own name only.
+ * phone (rule 7 in docs/ARCHITECTURE.md): the clinic page has counts only, a token view has its own name only.
  */
 import {
   ACTIVE_TOKEN_STATUSES,

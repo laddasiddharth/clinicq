@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react';
 
-/** Small set of primitives. Tailwind only, no UI library (CLAUDE.md). Buttons ≥ 48px tall. */
+/** Small set of primitives. Tailwind only, no UI library. Buttons ≥ 48px tall. */
 
 const buttonStyles = {
   primary: 'bg-teal-700 text-white hover:bg-teal-800 disabled:bg-teal-700/50',

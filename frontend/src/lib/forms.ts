@@ -1,5 +1,5 @@
 /**
- * Forms validate with the same Zod schemas the server uses (CLAUDE.md rule 8). These helpers turn
+ * Forms validate with the same Zod schemas the server uses (rule 8 in docs/ARCHITECTURE.md). These helpers turn
  * a failed `safeParse` into one message per field without depending on zod directly.
  */
 interface Issue {

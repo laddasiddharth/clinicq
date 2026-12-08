@@ -1,7 +1,7 @@
 /**
  * Staff queue actions (Phase 1.5): call next, skip, recall, done, pause, resume, close, undo.
  *
- * Every action runs through `withQueueLock`, which gives the rules from CLAUDE.md in one place:
+ * Every action runs through `withQueueLock`, which applies the ground rules (docs/ARCHITECTURE.md) in one place:
  *  1. One transaction, `SELECT … FOR UPDATE` on the queue_days row (D-01). Actions on one queue
  *     run one at a time; two "Call next" taps can never call two patients.
  *  2. If the action is already done (Done on a DONE token, Pause on a paused queue) → 200 with

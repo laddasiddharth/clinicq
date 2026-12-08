@@ -38,7 +38,7 @@ async function DisplayContent({
   );
 }
 
-/** Waiting-room TV (F7). Public data only: token numbers and counts (CLAUDE.md rule 7). */
+/** Waiting-room TV (F7). Public data only: token numbers and counts (rule 7 in docs/ARCHITECTURE.md). */
 export default function DisplayPage({ params }: PageProps<'/display/[clinicSlug]'>) {
   return (
     <main className="flex min-h-screen flex-1 flex-col bg-slate-950 text-white">

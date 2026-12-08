@@ -21,7 +21,7 @@ export const OTP_PER_PHONE_PER_HOUR = 3;
 export const OTP_PER_IP_PER_HOUR = 10;
 const HOUR_MS = 60 * 60 * 1000;
 
-/** sha256(code + pepper). The plain code is never stored or logged (CLAUDE.md rule 10). */
+/** sha256(code + pepper). The plain code is never stored or logged (rule 10 in docs/ARCHITECTURE.md). */
 function hashCode(code: string): string {
   return createHash('sha256')
     .update(code + env.OTP_PEPPER)

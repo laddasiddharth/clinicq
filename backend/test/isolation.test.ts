@@ -1,5 +1,5 @@
 /**
- * Tenant isolation proof (Phase 4.3, CLAUDE.md rule 5).
+ * Tenant isolation proof (Phase 4.3, rule 5 in docs/ARCHITECTURE.md).
  *
  * Clinic B's staff call every staff route with clinic A's ids. The route list comes from the
  * Express router itself (test/routes.ts), so a new staff route is covered the moment it exists;
