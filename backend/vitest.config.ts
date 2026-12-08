@@ -13,6 +13,9 @@ export default defineConfig(({ mode }) => {
       include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
       // DB tests share one database: run files one at a time.
       fileParallelism: false,
+      // resetDb's TRUNCATE waits for table locks; a slow CI database can take over the 10 s
+      // default. Normal runs take well under a second, so this only matters on a slow runner.
+      hookTimeout: 30_000,
       env: {
         NODE_ENV: 'test',
         DATABASE_URL_TEST: testDbUrl,
