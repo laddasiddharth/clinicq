@@ -5,6 +5,8 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { ConnectionBanner } from '@/components/ConnectionBanner';
 import { Alert, Button } from '@/components/ui';
 import { formatTime } from '@/lib/format';
+import { OutboxBar } from '../OutboxBar';
+import type { OutboxKind } from '../outbox';
 import { useShortcuts } from '../useShortcuts';
 import { useStaffQueue } from '../useStaffQueue';
 import { WalkInForm } from './WalkInForm';
@@ -12,7 +14,8 @@ import { WalkInForm } from './WalkInForm';
 /**
  * Reception panel (F4/F5/F6). Live through the queue's staff room (Phase 2.4); the queue state,
  * versioning and 409 handling live in `useStaffQueue` (shared with the doctor view).
- * Offline (D-22) disables every action. Shortcuts N/S/D/U mirror the buttons (D-25).
+ * Offline (D-22): Call next / Done / Skip go to an outbox and are sent on reconnect (D-50);
+ * every other action is off. Shortcuts N/S/D/U mirror the buttons (D-25).
  */
 export function Panel() {
   const {
@@ -29,6 +32,12 @@ export function Panel() {
     toast,
     loadError,
     act,
+    queueAction,
+    pending,
+    pendingLabels,
+    sending,
+    outboxNotice,
+    dismissOutboxNotice,
     logout,
   } = useStaffQueue();
 
@@ -85,7 +94,14 @@ export function Panel() {
       <ConnectionBanner
         state={connectionState}
         reconnectingNote="Live updates paused. You can keep working; the list will catch up."
-        offlineNote="No connection. Buttons are off until it is back, so nobody acts on an old list."
+        offlineNote="No connection. Call next, Done and Skip still work and are sent when it is back; everything else waits."
+      />
+
+      <OutboxBar
+        labels={pendingLabels}
+        sending={sending}
+        notice={outboxNotice}
+        onDismiss={dismissOutboxNotice}
       />
 
       {toast && (
@@ -97,7 +113,15 @@ export function Panel() {
       {doctorId && !snap && <p className="text-slate-500">Loading queue…</p>}
 
       {snap && (
-        <QueueView snap={snap} busy={busy || offline} isDesk={isDesk} act={act} onWalkIn={apply} />
+        <QueueView
+          snap={snap}
+          busy={busy}
+          locked={offline || pending.length > 0}
+          isDesk={isDesk}
+          act={act}
+          queueAction={queueAction}
+          onWalkIn={apply}
+        />
       )}
     </main>
   );
@@ -106,15 +130,20 @@ export function Panel() {
 function QueueView({
   snap,
   busy,
+  locked,
   isDesk,
   act,
+  queueAction,
   onWalkIn,
 }: {
   snap: StaffQueueSnapshot;
-  /** An action is in flight or the connection is offline: every action is off. */
+  /** An action is in flight: every action is off. */
   busy: boolean;
+  /** Offline, or offline actions not sent yet: only Call next / Done / Skip (outbox, D-50). */
+  locked: boolean;
   isDesk: boolean;
   act: (path: string, extra?: Record<string, unknown>) => Promise<void>;
+  queueAction: (kind: OutboxKind) => Promise<void>;
   onWalkIn: (s: StaffQueueSnapshot) => void;
 }) {
   const by = (status: StaffTokenRow['status']) => snap.tokens.filter((t) => t.status === status);
@@ -129,11 +158,11 @@ function QueueView({
 
   // One place says what each action does and when it's allowed: buttons and shortcuts (D-25).
   const actions = {
-    next: !busy && !closed && !paused ? () => act(`/queues/${snap.queueDayId}/next`) : null,
-    skip: called && !busy ? () => act(`/tokens/${called.id}/skip`) : null,
-    done: called && !busy ? () => act(`/tokens/${called.id}/done`) : null,
+    next: !busy && !closed && !paused ? () => queueAction('next') : null,
+    skip: called && !busy ? () => queueAction('skip') : null,
+    done: called && !busy ? () => queueAction('done') : null,
     undo:
-      isDesk && undoable && !busy
+      isDesk && undoable && !busy && !locked
         ? () => act(`/queues/${snap.queueDayId}/undo`, { eventId: undoable.eventId })
         : null,
   };
@@ -202,7 +231,7 @@ function QueueView({
           {isDesk && !closed && (
             <Button
               variant="secondary"
-              disabled={busy}
+              disabled={busy || locked}
               onClick={() => act(`/queues/${snap.queueDayId}/${paused ? 'resume' : 'pause'}`)}
             >
               {paused ? 'Resume' : 'Pause'}
@@ -221,7 +250,7 @@ function QueueView({
           {isDesk && !closed && (
             <Button
               variant="danger"
-              disabled={busy}
+              disabled={busy || locked}
               onClick={() => {
                 if (
                   window.confirm(
@@ -238,7 +267,7 @@ function QueueView({
         </div>
 
         {isDesk && !closed && (
-          <WalkInForm doctorId={snap.doctorId} onAdded={onWalkIn} disabled={busy} />
+          <WalkInForm doctorId={snap.doctorId} onAdded={onWalkIn} disabled={busy || locked} />
         )}
       </section>
 
@@ -254,7 +283,7 @@ function QueueView({
               : (t) => (
                   <Button
                     variant="secondary"
-                    disabled={busy}
+                    disabled={busy || locked}
                     onClick={() => act(`/tokens/${t.id}/recall`)}
                   >
                     Recall

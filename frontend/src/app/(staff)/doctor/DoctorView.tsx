@@ -4,6 +4,7 @@ import type { StaffQueueSnapshot, StaffTokenRow } from '@clinicq/shared';
 import { ConnectionBanner } from '@/components/ConnectionBanner';
 import { Alert, Button } from '@/components/ui';
 import { formatTime } from '@/lib/format';
+import { OutboxBar } from '../OutboxBar';
 import { useShortcuts } from '../useShortcuts';
 import { useStaffQueue } from '../useStaffQueue';
 
@@ -15,7 +16,7 @@ import { useStaffQueue } from '../useStaffQueue';
  */
 export function DoctorView() {
   const q = useStaffQueue({ rememberKey: 'clinicq.doctorView.doctorId' });
-  const { staff, doctors, doctorId, snap, busy, offline, toast } = q;
+  const { staff, doctors, doctorId, snap, busy, toast } = q;
 
   if (q.loadError) {
     return (
@@ -76,7 +77,14 @@ export function DoctorView() {
       <ConnectionBanner
         state={q.connectionState}
         reconnectingNote="Live updates paused. The list will catch up."
-        offlineNote="No connection. Next is off until it is back."
+        offlineNote="No connection. Next still works and is sent when it is back."
+      />
+
+      <OutboxBar
+        labels={q.pendingLabels}
+        sending={q.sending}
+        notice={q.outboxNotice}
+        onDismiss={q.dismissOutboxNotice}
       />
 
       {toast && (
@@ -87,7 +95,9 @@ export function DoctorView() {
 
       {doctorId && !snap && <p className="text-slate-500">Loading queue…</p>}
 
-      {snap && <Room snap={snap} blocked={busy || offline} busy={busy} act={q.act} />}
+      {snap && (
+        <Room snap={snap} blocked={busy} busy={busy} callNext={() => q.queueAction('next')} />
+      )}
     </main>
   );
 }
@@ -96,13 +106,13 @@ function Room({
   snap,
   blocked,
   busy,
-  act,
+  callNext: send,
 }: {
   snap: StaffQueueSnapshot;
-  /** An action is in flight or the connection is offline. */
+  /** An action is in flight. Offline, Next goes to the outbox (D-50). */
   blocked: boolean;
   busy: boolean;
-  act: (path: string) => Promise<void>;
+  callNext: () => Promise<void>;
 }) {
   const current = snap.tokens.find((t) => t.status === 'CALLED') ?? null;
   // Tokens come in call order (D-02), so the first WAITING one is next.
@@ -113,8 +123,7 @@ function Room({
   // Nobody in the room and nobody waiting: Next would change nothing (D-16).
   const idle = !current && !next;
 
-  const callNext =
-    !blocked && !paused && !closed && !idle ? () => act(`/queues/${snap.queueDayId}/next`) : null;
+  const callNext = !blocked && !paused && !closed && !idle ? send : null;
   useShortcuts({ n: callNext });
 
   const label = busy

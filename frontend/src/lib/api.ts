@@ -50,6 +50,15 @@ export async function api<T>(
 
   if (!res.ok) {
     const err = (data as ApiErrorBody | null)?.error;
+    // A 5xx without our error body came from the /api proxy or the host, not the backend: the
+    // backend is down or asleep. Same as no network (the panel's outbox keeps the action, D-50).
+    if (!err && res.status >= 500) {
+      throw new ApiError(
+        res.status,
+        'NETWORK_ERROR',
+        'Could not reach the server. Check your internet.',
+      );
+    }
     throw new ApiError(
       res.status,
       err?.code ?? 'INTERNAL',
