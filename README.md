@@ -154,14 +154,14 @@ sequenceDiagram
     participant A as Reception (version 7)
     participant B as Doctor (version 7)
     participant DB as Postgres
-    A->>DB: BEGIN; SELECT queue_days … FOR UPDATE
-    B->>DB: BEGIN; SELECT queue_days … FOR UPDATE
+    A->>DB: BEGIN, then SELECT queue_days … FOR UPDATE
+    B->>DB: BEGIN, then SELECT queue_days … FOR UPDATE
     Note over B,DB: B waits for A's lock
-    A->>DB: version 7 = 7 ✓, call #5, version → 8, COMMIT
+    A->>DB: version 7 = 7 ✓, call token 5, version → 8, COMMIT
     DB-->>B: lock granted, reads version 8
     B->>DB: 8 ≠ 7 → ROLLBACK
     DB-->>B: 409 STALE_STATE + fresh snapshot
-    Note over A,B: Exactly one patient called. B's screen now shows #5 in the room.
+    Note over A,B: Exactly one patient called. B's screen now shows token 5 in the room.
 ```
 
 Two separate mechanisms each do one job:
