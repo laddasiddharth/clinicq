@@ -18,7 +18,7 @@ async function run(name: string, job: () => Promise<{ ran: boolean; result?: unk
   }
 }
 
-/** Starts the housekeeping jobs (Phase 4.5, D-38). Returns a stop function for shutdown. */
+/** Starts the housekeeping jobs (D-38). Returns a stop function for shutdown. */
 export function startJobs() {
   const tasks = [
     // Hourly, not every 5 min (D-38, changed 2026-12-08): Neon suspends an idle database after

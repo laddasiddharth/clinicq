@@ -13,7 +13,7 @@ import { useStaffQueue } from '../useStaffQueue';
 import { WalkInForm } from './WalkInForm';
 
 /**
- * Reception panel (F4/F5/F6). Live through the queue's staff room (Phase 2.4); the queue state,
+ * Reception panel (F4/F5/F6). Live through the queue's staff room; the queue state,
  * versioning and 409 handling live in `useStaffQueue` (shared with the doctor view).
  * Offline (D-22): Call next / Done / Skip go to an outbox and are sent on reconnect (D-50);
  * every other action is off. Shortcuts N/S/D/U mirror the buttons (D-25).

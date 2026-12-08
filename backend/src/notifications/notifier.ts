@@ -34,7 +34,7 @@ function fromEnv(): Notifier {
       // Env validation guarantees the token (D-30).
       return createTelegramNotifier(env.TELEGRAM_BOT_TOKEN ?? '');
     case 'msg91':
-      // Rejected by env validation until Phase 3.5; kept for exhaustiveness.
+      // Rejected by env validation until an SMS provider is built (D-30); kept for exhaustiveness.
       throw new Error('NOTIFIER=msg91 is not implemented yet');
     case 'console':
       return createConsoleNotifier({ production: env.NODE_ENV === 'production' });

@@ -9,7 +9,7 @@ import { prisma } from '../../db/prisma';
 import { signOtpTicket, signStaffToken } from '../../lib/jwt';
 import { clinicToday } from '../../lib/time';
 
-describeDb('find my token (3.4, D-33)', () => {
+describeDb('find my token (D-33)', () => {
   // OTP optional for taking tokens: finding them still needs a verified phone.
   const app = createApp({ rateLimits: { enabled: false }, requireOtp: false });
 

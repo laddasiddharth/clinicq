@@ -41,7 +41,7 @@ jobs:
       - run: npm run build
         env:
           JWT_SECRET: ci-only-secret-ci-only-secret-ci-only
-      # End-to-end (5.4, D-48): the built apps in the runner's Chrome against the test database.
+      # End-to-end (D-48): the built apps in the runner's Chrome against the test database.
       - run: npm run e2e
       - uses: actions/upload-artifact@v4
         if: failure()

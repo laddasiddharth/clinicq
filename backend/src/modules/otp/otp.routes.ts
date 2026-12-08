@@ -2,7 +2,7 @@ import { OtpSendInput, OtpVerifyInput } from '@clinicq/shared';
 import { Router } from 'express';
 import { sendOtp, verifyOtp } from './otp.service';
 
-/** Phone verification (Phase 3.3). Mounted at /public/otp. Limits are DB counts (D-12). */
+/** Phone verification. Mounted at /public/otp. Limits are DB counts (D-12). */
 export function createOtpRouter() {
   const router = Router();
 

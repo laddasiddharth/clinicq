@@ -47,7 +47,7 @@ function useCountdown(until: number) {
 }
 
 /**
- * Step 3 of taking a token (Phase 3.3): enter the 6-digit SMS code. Verifying hands the ticket
+ * Step 3 of taking a token: enter the 6-digit SMS code. Verifying hands the ticket
  * back to the form, which takes the token. Resend after 30 s; "Change number" goes back.
  */
 export function CodeStep({

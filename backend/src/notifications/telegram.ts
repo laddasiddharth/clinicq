@@ -10,7 +10,7 @@ interface TelegramReply {
 
 /**
  * Telegram Bot API (`sendMessage`). `to` is the chat id the bot learned when the patient tapped
- * the deep link (Phase 3.5). Errors are returned, never thrown, and never include the bot token
+ * the deep link. Errors are returned, never thrown, and never include the bot token
  * (it is part of the URL).
  */
 export function createTelegramNotifier(

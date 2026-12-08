@@ -5,18 +5,18 @@ import nextTs from 'eslint-config-next/typescript';
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
-  // Phase 5.2: system fonts only, no images except inline SVG (patient pages on cheap phones, Slow 4G).
+  // Performance budget: system fonts only, no images except inline SVG (patient pages on cheap phones, Slow 4G).
   // The one exception is the landing page's screenshots (src/app/page.tsx, D-49), disabled per line.
   {
     rules: {
       'no-restricted-imports': [
         'error',
         {
-          paths: [{ name: 'next/image', message: 'No images: use inline SVG (Phase 5.2).' }],
+          paths: [{ name: 'next/image', message: 'No images: use inline SVG.' }],
           patterns: [
             {
               group: ['next/font', 'next/font/*'],
-              message: 'No web fonts: the system font stack is in globals.css (Phase 5.2).',
+              message: 'No web fonts: the system font stack is in globals.css.',
             },
           ],
         },

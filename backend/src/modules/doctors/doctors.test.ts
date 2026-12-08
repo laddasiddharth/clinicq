@@ -13,7 +13,7 @@ import { loginAs } from '../../../test/http';
 import { createApp } from '../../app';
 import { prisma } from '../../db/prisma';
 
-describeDb('doctor admin (4.2, D-36)', () => {
+describeDb('doctor admin (D-36)', () => {
   const app = createApp({ rateLimits: { enabled: false } });
 
   afterAll(async () => {

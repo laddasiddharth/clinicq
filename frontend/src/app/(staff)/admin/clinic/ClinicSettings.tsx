@@ -18,7 +18,7 @@ function timeZones(current: string): string[] {
   return zones.includes(current) ? zones : [current, ...zones];
 }
 
-/** /admin/clinic (Phase 4.2, D-36): name, address, phone, timezone. The link can't change. */
+/** /admin/clinic (D-36): name, address, phone, timezone. The link can't change. */
 export function ClinicSettings() {
   const { me, error: meError } = useMe();
   const [clinic, setClinic] = useState<ClinicMeResponse['clinic'] | null>(null);

@@ -1,5 +1,5 @@
 /**
- * Scale-out (4.6, D-39): two backend instances share socket rooms and rate limits through
+ * Scale-out (D-39): two backend instances share socket rooms and rate limits through
  * Redis. Needs REDIS_URL_TEST (a Redis of its own: keys are flushed) and DATABASE_URL_TEST.
  */
 import { createServer, type Server as HttpServer } from 'node:http';
@@ -28,7 +28,7 @@ const describeRedis = redisUrl ? describe : describe.skip;
 
 type Client = Socket<ServerToClientEvents, ClientToServerEvents>;
 
-describeRedis('scale-out with Redis (4.6, D-39)', () => {
+describeRedis('scale-out with Redis (D-39)', () => {
   let redis: Redis;
 
   beforeAll(async () => {

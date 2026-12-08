@@ -1,5 +1,5 @@
 /**
- * Booking ahead (4.7, D-40) beyond issuing: the token page, "Find my token", alerts, Telegram
+ * Booking ahead (D-40) beyond issuing: the token page, "Find my token", alerts, Telegram
  * linking and reports. Issuing rules live in tokens.test.ts.
  */
 import { afterAll, beforeEach, expect, it } from 'vitest';
@@ -21,7 +21,7 @@ const HOURS = [
 const THU_AFTERNOON = new Date('2026-12-03T14:00:00+05:30');
 const FRI_MORNING = new Date('2026-12-04T09:30:00+05:30');
 
-describeDb('booking ahead (4.7, D-40)', () => {
+describeDb('booking ahead (D-40)', () => {
   beforeEach(resetDb);
   afterAll(() => prisma.$disconnect());
 

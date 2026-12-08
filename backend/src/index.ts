@@ -13,18 +13,18 @@ import { attachRealtime } from './realtime/io';
 const app = createApp();
 const httpServer = createServer(app);
 
-// Several instances (4.6, D-39): REDIS_URL shares socket rooms and rate limits between them.
+// Several instances (D-39): REDIS_URL shares socket rooms and rate limits between them.
 const io = attachRealtime(httpServer, { redisUrl: env.REDIS_URL });
 logger.info(env.REDIS_URL ? 'redis: shared rooms and rate limits' : 'redis: off (one process)');
 
-// Patients link Telegram alerts through the bot (3.5, D-34). Only one process may poll a bot:
+// Patients link Telegram alerts through the bot (D-34). Only one process may poll a bot:
 // with several instances, TELEGRAM_POLLING=false on all but one (D-39). Sending works anywhere.
 const telegram =
   env.NOTIFIER === 'telegram' && env.TELEGRAM_POLLING && env.TELEGRAM_BOT_TOKEN
     ? startTelegramPolling(env.TELEGRAM_BOT_TOKEN)
     : null;
 
-// Housekeeping (4.5, D-38). Safe on several instances: each run takes an advisory lock.
+// Housekeeping (D-38). Safe on several instances: each run takes an advisory lock.
 const stopJobs = env.JOBS_ENABLED ? startJobs() : null;
 
 httpServer.listen(env.PORT, () => {

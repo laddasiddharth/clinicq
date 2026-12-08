@@ -218,7 +218,7 @@ export async function getTokenView(tokenId: string, now: Date = new Date()): Pro
   };
 }
 
-/** Deep link to the clinic's Telegram bot for this token (3.5, D-34); null without a bot. */
+/** Deep link to the clinic's Telegram bot for this token (D-34); null without a bot. */
 function telegramAlerts(token: { id: string; notifyChannel: string | null }) {
   const bot = getTelegramBotUsername();
   return {
@@ -299,7 +299,7 @@ export function tokenMessage(m: MessageInput): string | null {
 }
 
 /**
- * "Find my token" (Phase 3.4, D-33): today's active tokens (WAITING, CALLED, SKIPPED), and
+ * "Find my token" (D-33): today's active tokens (WAITING, CALLED, SKIPPED), and
  * tomorrow's booked ones (D-40), for a
  * verified phone in one clinic, across its doctors, oldest first. The caller proves the phone
  * with an OTP ticket; this only reads.

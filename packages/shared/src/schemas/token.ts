@@ -11,9 +11,9 @@ export const PatientName = z
   .max(60, 'Name is too long')
   .transform((s) => s.replace(/\s+/g, ' '));
 
-/** Patient takes a token from the QR page. otpTicket becomes required in Phase 3. */
+/** Patient takes a token from the QR page. otpTicket is required when REQUIRE_OTP is on (D-32). */
 /**
- * Which day a patient's token is for (4.7, D-40). `today` while the doctor is open takes a token
+ * Which day a patient's token is for (D-40). `today` while the doctor is open takes a token
  * now; `today` before the session opens for tokens, or `tomorrow`, books ahead (source BOOKED).
  */
 export const BookingDay = z.enum(['today', 'tomorrow']);

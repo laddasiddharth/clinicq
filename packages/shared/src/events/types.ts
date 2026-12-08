@@ -85,7 +85,7 @@ export interface TokenView {
   message: string | null;
   /** Which status line `message` is, so the page can show it in the patient's language (D-47). */
   messageCode: TokenMessageCode | null;
-  /** Telegram alerts (3.5): deep link when the clinic runs the bot, and whether it's linked. */
+  /** Telegram alerts (D-34): deep link when the clinic runs the bot, and whether it's linked. */
   alerts: { telegramUrl: string | null; telegramLinked: boolean };
 }
 
@@ -128,7 +128,7 @@ export interface PublicDoctor {
 export interface PublicClinicResponse {
   clinic: { name: string; address: string | null; slug: string };
   doctors: PublicDoctor[];
-  /** Taking a token needs a phone code first (Phase 3.3, REQUIRE_OTP). */
+  /** Taking a token needs a phone code first (REQUIRE_OTP). */
   otpRequired: boolean;
   /** This server can send phone codes; without them "Find my token" is hidden (D-41). */
   otpAvailable: boolean;

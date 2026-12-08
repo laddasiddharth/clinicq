@@ -21,7 +21,7 @@ async function FindContent({ params }: { params: PageProps<'/c/[slug]/find'>['pa
   );
 }
 
-/** "Find my token" (F3 lost link, Phase 3.4): phone → code → today's tokens at this clinic. */
+/** "Find my token" (F3 lost link, D-33): phone → code → today's tokens at this clinic. */
 export default function FindTokenPage({ params }: PageProps<'/c/[slug]/find'>) {
   return (
     <PatientShell>

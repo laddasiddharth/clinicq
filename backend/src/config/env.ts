@@ -23,7 +23,7 @@ export const EnvSchema = z
     DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
     JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
     COOKIE_NAME: z.string().default('cq_session'),
-    /** Default: on in production, off elsewhere (Phase 3.3). */
+    /** Default: on in production, off elsewhere. */
     REQUIRE_OTP: optional(z.enum(['true', 'false'])),
     /** Mixed into every OTP hash. Required (32+ chars) in production. */
     OTP_PEPPER: optional(z.string()),
@@ -37,23 +37,23 @@ export const EnvSchema = z
       .enum(['true', 'false'])
       .default('true')
       .transform((v) => v === 'true'),
-    /** Scale-out (4.6, D-39): shared Socket.IO rooms and rate limits. Empty = one process. */
+    /** Scale-out (D-39): shared Socket.IO rooms and rate limits. Empty = one process. */
     REDIS_URL: optional(
       z.string().regex(/^rediss?:\/\//, 'REDIS_URL must start with redis:// or rediss://'),
     ),
-    /** Housekeeping jobs (4.5, D-38): close stale queues, retention. Off: `false`. */
+    /** Housekeeping jobs (D-38): close stale queues, retention. Off: `false`. */
     JOBS_ENABLED: z
       .enum(['true', 'false'])
       .default('true')
       .transform((v) => v === 'true'),
-    /** Rebuild the public demo clinic nightly at 02:30 IST (5.5, D-49). */
+    /** Rebuild the public demo clinic nightly at 02:30 IST (D-49). */
     DEMO_RESET: z
       .enum(['true', 'false'])
       .default('false')
       .transform((v) => v === 'true'),
     /** Shared with the frontend (Vercel): trust its x-clinicq-client-ip header (D-43). */
     PROXY_SECRET: optional(z.string().min(32, 'PROXY_SECRET must be at least 32 characters')),
-    /** Error tracking (5.1, D-45). Empty = off. */
+    /** Error tracking (D-45). Empty = off. */
     SENTRY_DSN: optional(z.url()),
     /** Sentry environment name; default NODE_ENV. */
     SENTRY_ENVIRONMENT: optional(z.string()),
@@ -72,7 +72,7 @@ export const EnvSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['NOTIFIER'],
-        message: 'NOTIFIER=msg91 is not implemented yet (Phase 3.5); use console or telegram',
+        message: 'NOTIFIER=msg91 is not implemented yet; use console or telegram',
       });
     }
     // D-48: the test notifier puts codes on an HTTP endpoint; it must never run for real.

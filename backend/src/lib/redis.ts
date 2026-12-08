@@ -1,5 +1,5 @@
 /**
- * Optional Redis (Phase 4.6, D-39). Off unless REDIS_URL is set: one process, memory stores.
+ * Optional Redis (D-39). Off unless REDIS_URL is set: one process, memory stores.
  * On: the Socket.IO adapter and the rate-limit store share it across instances.
  * Upstash works through its TCP URL (`rediss://…`); its REST client cannot do pub/sub.
  */

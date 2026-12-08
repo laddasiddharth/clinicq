@@ -37,7 +37,7 @@ enum TokenSource {
   BOOKED
 }
 
-/// Extra alert channel a patient linked to a token (3.5). SMS needs none: it uses the phone.
+/// Extra alert channel a patient linked to a token (D-34). SMS needs none: it uses the phone.
 enum NotifyChannel {
   TELEGRAM
 }
@@ -161,7 +161,7 @@ model Token {
   recalledAt       DateTime?      @map("recalled_at") // orders recalled tokens ahead (D-02)
   cancelledAt      DateTime?      @map("cancelled_at")
   notifiedAt       DateTime?      @map("notified_at")
-  notifyChannel    NotifyChannel? @map("notify_channel") // where alerts go besides SMS (3.5, D-34)
+  notifyChannel    NotifyChannel? @map("notify_channel") // where alerts go besides SMS (D-34)
   notifyAddress    String?        @map("notify_address") // Telegram chat id; cleared by /stop
   lang             String         @default("en") @db.VarChar(5) // patient page language: Telegram alerts use it (D-47)
 

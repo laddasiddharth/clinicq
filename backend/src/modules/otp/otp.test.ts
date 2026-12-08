@@ -30,7 +30,7 @@ function spyNotifier() {
   };
 }
 
-describeDb('OTP (3.3, D-32)', () => {
+describeDb('OTP (D-32)', () => {
   const app = createApp({ rateLimits: { enabled: false } });
   const otpApp = createApp({ rateLimits: { enabled: false }, requireOtp: true });
   let spy: ReturnType<typeof spyNotifier>;

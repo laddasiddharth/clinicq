@@ -31,7 +31,7 @@ const empty = {
   password: '',
 };
 
-/** Clinic signup (Phase 4.1, D-35). On success the owner is logged in and lands on /admin. */
+/** Clinic signup (D-35). On success the owner is logged in and lands on /admin. */
 export function RegisterForm() {
   const router = useRouter();
   const [form, setForm] = useState(empty);

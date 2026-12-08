@@ -1,5 +1,5 @@
 /**
- * Landing-page screenshots (5.5): the patient's token page on a phone, the reception panel and
+ * Landing-page screenshots: the patient's token page on a phone, the reception panel and
  * the waiting-room TV, from the demo clinic, saved as WebP in frontend/public/landing/.
  *
  * Needs both apps running in production mode on the default ports with the demo data:

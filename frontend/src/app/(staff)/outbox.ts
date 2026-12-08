@@ -1,7 +1,7 @@
 import type { StaffQueueSnapshot, StaffTokenRow } from '@clinicq/shared';
 
 /**
- * Offline queue actions (5.6, F16, D-50): pure logic, no browser APIs.
+ * Offline queue actions (F16, D-50): pure logic, no browser APIs.
  *
  * While the panel is Offline, Call next / Done / Skip are not sent: each becomes an outbox
  * action holding the queue version it expects and the patient it expects to change, and the

@@ -14,7 +14,7 @@ type Ready = { staff: StaffProfile; link: string; svg: string };
 export const A4_WIDTH_PX = (210 / 25.4) * 96;
 
 /**
- * Printable A4 poster (Phase 2.7, D-29): clinic name, a QR to `${WEB_URL}/c/${slug}`, three
+ * Printable A4 poster (D-29): clinic name, a QR to `${WEB_URL}/c/${slug}`, three
  * steps and the privacy line. Any staff role can print it; the QR only holds the public link.
  * The screen shows a preview sheet and a Print button; printing hides everything else.
  */

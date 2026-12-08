@@ -26,7 +26,7 @@ function spyNotifier() {
 /** Messages are sent after the response, in the background: give them time to land. */
 const settle = () => new Promise((r) => setTimeout(r, 300));
 
-describeDb('"almost your turn" trigger (3.2, D-31)', () => {
+describeDb('"almost your turn" trigger (D-31)', () => {
   const app = createApp({ rateLimits: { enabled: false } });
   let spy: ReturnType<typeof spyNotifier>;
 

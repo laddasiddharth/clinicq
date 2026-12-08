@@ -12,7 +12,7 @@ import { blockDemoChanges } from '../../middleware/demoLock';
 import { assertStaffInClinic, staffOf } from '../../middleware/scopeClinic';
 import { addStaff, listStaff, resetPassword, updateStaff } from './staff.service';
 
-/** Staff accounts of my clinic (Phase 4.2, D-36). Owner only. Mounted at /staff. */
+/** Staff accounts of my clinic (D-36). Owner only. Mounted at /staff. */
 export function createStaffRouter() {
   const router = Router();
   router.use(requireAuth, requireRole('OWNER'), blockDemoChanges); // demo: read only (D-49)

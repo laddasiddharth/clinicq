@@ -1,5 +1,5 @@
 /**
- * Languages of the patient pages, the TV and Telegram alerts (5.3, D-47). No zod here: client
+ * Languages of the patient pages, the TV and Telegram alerts (D-47). No zod here: client
  * pages import this file through `@clinicq/shared/locales` without pulling in the schemas.
  */
 export const LOCALES = ['en', 'te', 'hi'] as const;

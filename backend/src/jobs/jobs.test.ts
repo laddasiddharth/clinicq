@@ -33,7 +33,7 @@ function token(
   });
 }
 
-describeDb('housekeeping jobs (4.5, D-38)', () => {
+describeDb('housekeeping jobs (D-38)', () => {
   afterAll(async () => {
     await prisma.$disconnect();
   });

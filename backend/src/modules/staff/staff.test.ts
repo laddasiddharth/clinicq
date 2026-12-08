@@ -7,7 +7,7 @@ import { loginAs } from '../../../test/http';
 import { createApp } from '../../app';
 import { prisma } from '../../db/prisma';
 
-describeDb('staff admin (4.2, D-36)', () => {
+describeDb('staff admin (D-36)', () => {
   const app = createApp({ rateLimits: { enabled: false } });
 
   afterAll(async () => {
@@ -171,7 +171,7 @@ describeDb('staff admin (4.2, D-36)', () => {
   });
 });
 
-describeDb('clinic settings (4.2, D-36)', () => {
+describeDb('clinic settings (D-36)', () => {
   const app = createApp({ rateLimits: { enabled: false } });
   beforeEach(resetDb);
 

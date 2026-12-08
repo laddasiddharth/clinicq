@@ -9,7 +9,7 @@ import { prisma } from '../db/prisma';
 import { ensureDemoClinic, resetDemoClinic } from '../jobs/demoReset';
 import { clinicPageCache } from '../modules/public/public.service';
 
-describeDb('demo clinic (5.5, D-49)', () => {
+describeDb('demo clinic (D-49)', () => {
   const app = createApp({ rateLimits: { enabled: false } });
 
   afterAll(async () => {

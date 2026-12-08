@@ -1,4 +1,4 @@
-// Translation review sheet (5.3.2, D-47): every patient-facing message in English, Telugu and
+// Translation review sheet (D-47): every patient-facing message in English, Telugu and
 // Hindi, one row each, for a native speaker to check. Opens in Excel / Google Sheets.
 //   npm -w frontend run i18n:sheet [-- out.csv]     (default: frontend/translations-review.csv)
 import { readFileSync, writeFileSync } from 'node:fs';

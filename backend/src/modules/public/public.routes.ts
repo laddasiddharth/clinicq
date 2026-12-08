@@ -43,7 +43,7 @@ export function createPublicRouter(
     rateLimits,
   );
 
-  // Take a token by scanning the clinic's QR code (F3). Needs an OTP ticket when required (3.3).
+  // Take a token by scanning the clinic's QR code (F3). Needs an OTP ticket when required (D-32).
   router.post('/doctors/:doctorId/tokens', tokenLimiter, async (req, res) => {
     const input = CreateTokenInput.parse(req.body);
     const { phoneVerified } = await checkOtpTicket(input.otpTicket, input.patientPhone, requireOtp);
@@ -72,7 +72,7 @@ export function createPublicRouter(
     res.json(body);
   });
 
-  // "Find my token" (3.4): always needs a verified phone, even when OTP is optional (D-33).
+  // "Find my token": always needs a verified phone, even when OTP is optional (D-33).
   router.post('/clinics/:slug/find-tokens', async (req, res) => {
     const { otpTicket } = FindTokensInput.parse(req.body);
     const phone = await verifiedPhone(otpTicket);

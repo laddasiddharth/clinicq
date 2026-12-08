@@ -1,5 +1,5 @@
 /**
- * Staff queue actions (Phase 1.5): call next, skip, recall, done, pause, resume, close, undo.
+ * Staff queue actions: call next, skip, recall, done, pause, resume, close, undo.
  *
  * Every action runs through `withQueueLock`, which applies the ground rules (docs/ARCHITECTURE.md) in one place:
  *  1. One transaction, `SELECT … FOR UPDATE` on the queue_days row (D-01). Actions on one queue
@@ -53,7 +53,7 @@ export interface ActionContext {
 
 export interface QueueActionResult {
   snapshot: StaffQueueSnapshot;
-  /** Set when a token was called, for the TV chime / notifications (Phase 2). */
+  /** Set when a token was called, for the TV chime / notifications. */
   called: { tokenNo: number; isPriority: boolean } | null;
 }
 

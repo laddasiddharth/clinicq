@@ -20,7 +20,7 @@ const SPEAK_AFTER_MS = 1300;
 type Doctor = PublicDisplayResponse['doctors'][number];
 
 /**
- * Waiting-room TV (Phase 2.5). Starts from the server-rendered display, then follows the
+ * Waiting-room TV. Starts from the server-rendered display, then follows the
  * clinic's display room: `queue:updated` for every doctor, `token:called` for chime + voice
  * (D-27). Snapshots are kept per doctor and never step back to an older version.
  */

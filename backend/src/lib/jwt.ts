@@ -72,7 +72,7 @@ async function verify(token: string | undefined, issuer: string): Promise<StaffC
   }
 }
 
-// ── OTP tickets (Phase 3.3, D-32) ─────────────────────────────────────────────
+// ── OTP tickets (D-32) ─────────────────────────────────────────────
 
 /** How long a verified phone may take tokens without a new code. */
 export const OTP_TICKET_TTL_SECONDS = 10 * 60;

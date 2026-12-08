@@ -34,7 +34,7 @@ describe('env notifier settings (D-30)', () => {
   });
 });
 
-describe('env OTP settings (3.3, D-32)', () => {
+describe('env OTP settings (D-32)', () => {
   const prod = {
     ...base,
     NODE_ENV: 'production',
@@ -69,7 +69,7 @@ describe('env OTP settings (3.3, D-32)', () => {
   });
 });
 
-describe('env demo reset (5.5, D-49)', () => {
+describe('env demo reset (D-49)', () => {
   it('is off unless DEMO_RESET=true', () => {
     expect(EnvSchema.parse(base).DEMO_RESET).toBe(false);
     expect(EnvSchema.parse({ ...base, DEMO_RESET: 'true' }).DEMO_RESET).toBe(true);

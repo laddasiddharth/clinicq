@@ -61,7 +61,7 @@ function TimeInput({
 }
 
 /**
- * /admin/doctors/[id]/hours (Phase 4.2, D-36): up to 2 sessions a day, start before end, no
+ * /admin/doctors/[id]/hours (D-36): up to 2 sessions a day, start before end, no
  * overlap. Saving replaces the whole week. Patients can take tokens from 60 min before a session.
  */
 export function HoursEditor({ doctorId }: { doctorId: string }) {

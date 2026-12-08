@@ -5,7 +5,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { hourLabel, shortDate } from './reportFormat';
 
 /**
- * The two report charts (Phase 4.4). Loaded with next/dynamic so Recharts stays out of the
+ * The two report charts. Loaded with next/dynamic so Recharts stays out of the
  * page's first JS (D-24, D-37). Single series each: one hue (teal-600, passes the dataviz
  * validator; teal-700 reads grey as a fill), no legend, thin bars with a 4px rounded top,
  * horizontal grid only, values on hover.

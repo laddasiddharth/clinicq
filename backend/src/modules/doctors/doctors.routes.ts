@@ -40,7 +40,7 @@ export function createDoctorsRouter() {
     res.json({ doctors });
   });
 
-  // Admin (4.2, D-36): owner only.
+  // Admin (D-36): owner only.
   router.post('/', owner, async (req, res) => {
     const input = DoctorInput.parse(req.body);
     const doctor: StaffDoctor = await createDoctor(staffOf(req).clinicId, input);

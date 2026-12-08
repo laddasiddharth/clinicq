@@ -393,7 +393,7 @@ function StaffRow({
   );
 }
 
-/** /admin/staff (Phase 4.2, D-36): the owner manages reception and doctor logins. */
+/** /admin/staff (D-36): the owner manages reception and doctor logins. */
 export function StaffAdmin() {
   const { me, error: meError } = useMe();
   const [staff, setStaff] = useState<StaffMember[] | null>(null);

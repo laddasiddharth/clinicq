@@ -10,7 +10,7 @@ const MIN = 60_000;
 /** A clinic-local (IST, +05:30) wall time as a UTC Date. */
 const ist = (date: string, hhmm: string) => new Date(`${date}T${hhmm}:00+05:30`);
 
-describeDb('reports (4.4, D-37)', () => {
+describeDb('reports (D-37)', () => {
   const app = createApp({ rateLimits: { enabled: false } });
 
   afterAll(async () => {

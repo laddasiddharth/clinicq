@@ -3,7 +3,7 @@ import { parseEnv } from 'node:util';
 import { defineConfig } from '@playwright/test';
 
 /**
- * End-to-end test (5.4, D-48): the built backend and frontend against the test database.
+ * End-to-end test (D-48): the built backend and frontend against the test database.
  * Build first (`npm run build`); the backend's DB must have its migrations applied.
  * Ports are the defaults the frontend build was made for (API_ORIGIN, NEXT_PUBLIC_SOCKET_URL),
  * so stop `npm run dev` before running it.

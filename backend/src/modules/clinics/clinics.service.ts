@@ -44,7 +44,7 @@ async function freeSlug(tx: Tx, base: string): Promise<string> {
 const SLUG_RETRIES = 5;
 
 /**
- * Creates a clinic and its OWNER in one transaction (Phase 4.1, D-35). Returns the owner's id.
+ * Creates a clinic and its OWNER in one transaction (D-35). Returns the owner's id.
  * - No slug given → slugify(name), suffixed `-2`, `-3`… on conflict.
  * - Slug given → used as-is; 409 SLUG_TAKEN if another clinic has it.
  * - Email already registered (any clinic) → 409 EMAIL_TAKEN.

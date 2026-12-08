@@ -6,7 +6,7 @@ import { AppError, forbidden } from '../../lib/errors';
 import { assertDoctorInClinic, type StaffContext } from '../../middleware/scopeClinic';
 
 /**
- * Staff accounts (Phase 4.2, D-36). Only the OWNER calls these (routes check the role).
+ * Staff accounts (D-36). Only the OWNER calls these (routes check the role).
  * The owner can't demote, deactivate or reset themself here, so a clinic always keeps
  * at least one active owner.
  */

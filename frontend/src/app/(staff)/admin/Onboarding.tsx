@@ -51,7 +51,7 @@ function stepsFor({ setup }: ClinicMeResponse): Step[] {
   ];
 }
 
-/** /admin onboarding checklist (Phase 4.1): add doctor → hours → print poster. */
+/** /admin onboarding checklist: add doctor → hours → print poster. */
 export function Onboarding() {
   const router = useRouter();
   const [data, setData] = useState<ClinicMeResponse | null>(null);

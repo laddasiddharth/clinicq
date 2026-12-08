@@ -1,5 +1,5 @@
 /**
- * The public demo clinic (5.5, D-49). Zod-free so the landing page can import it.
+ * The public demo clinic (D-49). Zod-free so the landing page can import it.
  * The password is published on the landing page on purpose: the demo clinic is rebuilt every
  * night, and its staff accounts and clinic details can't be changed (403 DEMO_LOCKED).
  */

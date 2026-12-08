@@ -30,7 +30,7 @@ function handle(action: TokenAction) {
   };
 }
 
-/** Staff actions on one token (Phase 1.5). Mounted at /tokens. */
+/** Staff actions on one token. Mounted at /tokens. */
 export function createTokensRouter() {
   const router = Router();
   router.use(requireAuth, requireRole('OWNER', 'RECEPTIONIST', 'DOCTOR'));

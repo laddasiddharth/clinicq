@@ -28,7 +28,7 @@ export function createClinicsRouter(rateLimits: RateLimitOptions = {}) {
     rateLimits,
   );
 
-  // Public: create a clinic and its OWNER, then log the owner in (Phase 4.1, D-35).
+  // Public: create a clinic and its OWNER, then log the owner in (D-35).
   router.post('/', registerLimiter, async (req, res) => {
     const input = RegisterClinicInput.parse(req.body);
     const staffId = await registerClinic(input);

@@ -147,7 +147,7 @@ export async function verifyOtp(requestId: string, code: string): Promise<OtpVer
 }
 
 /**
- * Token creation's phone check (Phase 3.3). With a ticket: it must be valid and for this phone,
+ * Token creation's phone check. With a ticket: it must be valid and for this phone,
  * and the token is marked verified. Without one: allowed only when OTP isn't required.
  */
 export async function checkOtpTicket(

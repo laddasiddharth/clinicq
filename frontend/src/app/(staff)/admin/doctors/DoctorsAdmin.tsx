@@ -138,7 +138,7 @@ function Badge({ tone, children }: { tone: 'grey' | 'amber' | 'rose'; children: 
 }
 
 /**
- * /admin/doctors (Phase 4.2, D-36). The owner adds, edits and (de)activates doctors and opens
+ * /admin/doctors (D-36). The owner adds, edits and (de)activates doctors and opens
  * their hours; the owner and reception can mark a doctor absent for today.
  */
 export function DoctorsAdmin() {

@@ -14,7 +14,7 @@ import { CodeStep, type CodeRequest, requestCode } from '../CodeStep';
 const LABELLED = new Set<TokenView['status']>(['WAITING', 'CALLED', 'SKIPPED']);
 
 /**
- * "Find my token" (Phase 3.4, D-33): phone → SMS code → today's active tokens at this clinic
+ * "Find my token" (D-33): phone → SMS code → today's active tokens at this clinic
  * and tomorrow's bookings (D-40),
  * each linking to its live page. Always needs the code, even when taking a token doesn't.
  */

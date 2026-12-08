@@ -62,7 +62,7 @@ const whenReady = (client: Redis) =>
   client.isReady ? Promise.resolve() : new Promise<void>((r) => client.once('ready', () => r()));
 
 /**
- * Share rooms across instances through Redis pub/sub (4.6, D-39): an emit on one instance
+ * Share rooms across instances through Redis pub/sub (D-39): an emit on one instance
  * reaches sockets on all of them. Joins stay local; nothing else changes.
  */
 export function attachRedisAdapter(io: RealtimeServer, url: string): RedisAdapterHandle {

@@ -9,7 +9,7 @@ import { useShortcuts } from '../useShortcuts';
 import { useStaffQueue } from '../useStaffQueue';
 
 /**
- * Doctor view (Phase 2.6, D-28): who is in the room, who is next, and one big Next button —
+ * Doctor view (D-28): who is in the room, who is next, and one big Next button —
  * the same call-next endpoint as the panel (current patient → DONE, next → CALLED). Skip, Undo,
  * Pause and walk-ins stay on the reception panel. A DOCTOR sees only their own queue; desk roles
  * pick a doctor, remembered on this device.

@@ -1,5 +1,5 @@
 /**
- * Empties the test database and creates what the end-to-end test needs (5.4, D-48): one clinic,
+ * Empties the test database and creates what the end-to-end test needs (D-48): one clinic,
  * one doctor open all day every day, one receptionist. Values come from e2e/fixture.json.
  * Run by the Playwright config before the backend starts; refuses any database but the test one.
  */

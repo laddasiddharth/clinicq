@@ -16,7 +16,7 @@ const LIVE: ReadonlySet<TokenView['status']> = new Set(['WAITING', 'CALLED', 'SK
 const CANCELLABLE: ReadonlySet<TokenView['status']> = new Set(['WAITING', 'SKIPPED']);
 
 /**
- * The live part of the token page (Phase 2.3). The server renders the first `TokenView`;
+ * The live part of the token page. The server renders the first `TokenView`;
  * this keeps it current: every `queue:updated` on the public room is a hint to re-fetch
  * `/public/tokens/:id`, so "people ahead" and the wait stay computed on the server.
  */
@@ -265,7 +265,7 @@ function YourTurn({ token, message }: { token: TokenView; message: string | null
 }
 
 /**
- * Telegram alerts (3.5, D-34): a deep link that opens the clinic's bot with this token. Coming
+ * Telegram alerts (D-34): a deep link that opens the clinic's bot with this token. Coming
  * back to the page re-fetches (visibilitychange), so "linked" shows up by itself.
  */
 function TelegramAlerts({

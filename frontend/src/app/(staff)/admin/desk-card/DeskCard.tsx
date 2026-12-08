@@ -11,7 +11,7 @@ import { useSheetZoom } from '../poster/Poster';
 type Ready = { staff: StaffProfile; origin: string };
 
 /**
- * One A4 page for the reception desk (5.7 pilot): the buttons and keys, what the connection
+ * One A4 page for the reception desk (for the pilot): the buttons and keys, what the connection
  * banners mean (D-22, D-50), and the everyday "what do I do when…". The texts follow the panel
  * exactly; change them together. A blank line at the bottom is for the helper's phone number.
  */

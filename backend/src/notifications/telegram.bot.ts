@@ -8,7 +8,7 @@ import { ALMOST_TURN_AHEAD } from './triggers';
 import { env } from '../config/env';
 
 /**
- * The patient side of Telegram alerts (Phase 3.5, D-34). The token page links to
+ * The patient side of Telegram alerts (D-34). The token page links to
  * `t.me/<bot>?start=<tokenId>`; tapping Start sends "/start <tokenId>" to the bot, which stores
  * the chat id on the token. "/stop" unlinks. Updates arrive by long polling, so it works on
  * localhost and on a single Render instance without a public URL.

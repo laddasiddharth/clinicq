@@ -22,7 +22,7 @@ const msg = (text: string, chatId = CHAT, type = 'private'): TelegramUpdate => (
   message: { message_id: 1, text, chat: { id: chatId, type } },
 });
 
-describeDb('Telegram bot (3.5, D-34)', () => {
+describeDb('Telegram bot (D-34)', () => {
   const app = createApp({ rateLimits: { enabled: false }, requireOtp: false });
   let replies: { chatId: number; text: string }[];
   const reply = async (chatId: number, text: string) => {

@@ -4,7 +4,7 @@ import { requireAuth, requireRole } from '../../middleware/auth';
 import { assertDoctorInClinic, staffOf } from '../../middleware/scopeClinic';
 import { getReport } from './reports.service';
 
-/** Owner reports (Phase 4.4, D-37). Mounted at /clinics/me/reports. */
+/** Owner reports (D-37). Mounted at /clinics/me/reports. */
 export function createReportsRouter() {
   const router = Router();
   router.use(requireAuth, requireRole('OWNER'));

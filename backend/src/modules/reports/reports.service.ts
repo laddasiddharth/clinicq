@@ -1,5 +1,5 @@
 /**
- * Owner reports (Phase 4.4, F13, D-37). Aggregates only: no names, phones or token ids leave
+ * Owner reports (F13, D-37). Aggregates only: no names, phones or token ids leave
  * this module, so there is nothing to mask (rule 7).
  *
  * - Days are queue days (clinic-local `queue_days.date`); every date in the range is listed.

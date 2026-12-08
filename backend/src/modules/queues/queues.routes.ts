@@ -25,7 +25,7 @@ function handle(action: QueueAction) {
   };
 }
 
-/** Staff queue actions (Phase 1.5). Mounted at /queues. */
+/** Staff queue actions. Mounted at /queues. */
 export function createQueuesRouter() {
   const router = Router();
   router.use(requireAuth);

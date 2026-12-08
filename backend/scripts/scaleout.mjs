@@ -1,4 +1,4 @@
-// Local scale-out check (Phase 4.6, D-39): two backends behind a round-robin proxy.
+// Local scale-out check (D-39): two backends behind a round-robin proxy.
 //
 //   npm -w backend run scaleout      (uses REDIS_URL from backend/.env, e.g. an Upstash rediss:// URL)
 //

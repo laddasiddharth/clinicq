@@ -1,6 +1,6 @@
 /**
  * Lists every route of the Express app by walking its router stack, so tests that must cover
- * "every staff route" (Phase 4.3) pick up new routes without being edited.
+ * "every staff route" pick up new routes without being edited.
  *
  * Relies on Express 5 / router 2 internals: `app.router.stack`, each layer's `rawPath`, a mounted
  * router's own `stack`, and `layer.route.{path,methods,stack}`. If an upgrade changes them, the

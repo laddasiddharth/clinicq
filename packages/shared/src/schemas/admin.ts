@@ -1,4 +1,4 @@
-/** Owner admin (Phase 4.2, D-36): doctors, weekly hours, staff accounts, clinic settings. */
+/** Owner admin (D-36): doctors, weekly hours, staff accounts, clinic settings. */
 import { z } from 'zod';
 import { ClinicNameSchema, ClinicPhoneSchema, PASSWORD_MIN } from './clinic';
 import { StaffRole } from './enums';

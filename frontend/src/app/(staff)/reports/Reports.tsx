@@ -51,7 +51,7 @@ function downloadCsv(report: ReportsResponse, doctorName: string | null) {
 const fieldClass =
   'min-h-12 rounded-xl border border-slate-300 bg-white px-3 text-lg outline-none focus:border-teal-700 focus:ring-2 focus:ring-teal-700/20';
 
-/** /reports (Phase 4.4, F13, D-37): the owner's numbers for a date range and doctor. */
+/** /reports (F13, D-37): the owner's numbers for a date range and doctor. */
 export function Reports() {
   const { me, error: meError } = useMe();
   const [today, setToday] = useState<string | null>(null);

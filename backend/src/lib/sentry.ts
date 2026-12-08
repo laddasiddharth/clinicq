@@ -6,7 +6,7 @@ type Event = Sentry.ErrorEvent;
 type Breadcrumb = Sentry.Breadcrumb;
 
 /**
- * Error tracking (5.1, D-45). Off unless SENTRY_DSN is set. Errors only: no tracing, no
+ * Error tracking (D-45). Off unless SENTRY_DSN is set. Errors only: no tracing, no
  * request bodies / headers / cookies / query strings / DB values, and every string is scrubbed
  * (token ids, phone numbers, JWTs, the Telegram bot token) before it leaves the process.
  */
