@@ -1,7 +1,9 @@
 import cron from 'node-cron';
 import { logger } from '../lib/logger';
 import { captureError } from '../lib/sentry';
+import { env } from '../config/env';
 import { closeStaleQueues } from './closeStaleQueues';
+import { ensureDemoClinic, resetDemoClinic } from './demoReset';
 import { runRetention } from './retention';
 
 /** Logs counts only, never phones (D-38). A failed run is logged; the next run retries. */
@@ -30,9 +32,20 @@ export function startJobs() {
       timezone: 'Asia/Kolkata',
       noOverlap: true,
     }),
+    // The public demo only (D-49): visitors' changes are undone every night.
+    ...(env.DEMO_RESET
+      ? [
+          cron.schedule('30 2 * * *', () => run('demoReset', () => resetDemoClinic()), {
+            name: 'demoReset',
+            timezone: 'Asia/Kolkata',
+            noOverlap: true,
+          }),
+        ]
+      : []),
   ];
   // Catch up at boot: a server that slept through midnight closes yesterday's queues now.
   void run('closeStaleQueues', () => closeStaleQueues());
+  if (env.DEMO_RESET) void run('demoReset', () => ensureDemoClinic());
   return async () => {
     await Promise.all(tasks.map((t) => t.stop()));
   };

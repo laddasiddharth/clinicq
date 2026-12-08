@@ -7,6 +7,7 @@ import {
 import { Router } from 'express';
 import { AppError } from '../../lib/errors';
 import { requireAuth, requireRole } from '../../middleware/auth';
+import { blockDemoChanges } from '../../middleware/demoLock';
 import { createRateLimiter, type RateLimitOptions } from '../../middleware/rateLimit';
 import { staffOf } from '../../middleware/scopeClinic';
 import { getProfile } from '../auth/auth.service';
@@ -43,7 +44,7 @@ export function createClinicsRouter(rateLimits: RateLimitOptions = {}) {
     res.json(body);
   });
 
-  router.patch('/me', requireAuth, requireRole('OWNER'), async (req, res) => {
+  router.patch('/me', requireAuth, requireRole('OWNER'), blockDemoChanges, async (req, res) => {
     const input = UpdateClinicInput.parse(req.body);
     const body: ClinicMeResponse = await updateMyClinic(staffOf(req).clinicId, input);
     res.json(body);

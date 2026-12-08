@@ -55,6 +55,9 @@ services:
         sync: false
       - key: JOBS_ENABLED
         value: 'true'
+      # Public demo clinic for the landing page (D-49): created at boot if missing, rebuilt nightly.
+      - key: DEMO_RESET
+        value: 'true'
       # Error tracking (D-45); leave empty to turn off.
       - key: SENTRY_DSN
         sync: false

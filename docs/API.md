@@ -99,6 +99,8 @@ Queue action errors (all 409 unless noted): `STALE_STATE` (`details.snapshot` = 
 
 ## Owner (Phase 4)
 
+In the public demo clinic (`clinics.is_demo`, D-49) every `POST`/`PATCH`/`DELETE` under `/staff` and `PATCH /clinics/me` returns 403 `DEMO_LOCKED`; reads, doctors, hours and queue actions work.
+
 | Method | Path | Body | Notes |
 |---|---|---|---|
 | POST | `/clinics` | **RegisterClinicInput** `{ clinic: {name, slug?, address?, phone?}, owner: {name, email, password} }` (blank optional fields = not given) | public, 5/hour/IP; creates clinic + OWNER, logs in: 201 **RegisterClinicResponse** = `AuthResponse` + session cookie. 409 `SLUG_TAKEN` (a slug you chose is used), 409 `EMAIL_TAKEN`, 429 `RATE_LIMITED` (D-35) |

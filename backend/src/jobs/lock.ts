@@ -5,6 +5,7 @@ import { prisma } from '../db/prisma';
 export const JOB_LOCKS = {
   closeStaleQueues: 4_210_001,
   retention: 4_210_002,
+  demoReset: 4_210_003,
 } as const;
 
 export type JobResult<T> = { ran: true; result: T } | { ran: false };

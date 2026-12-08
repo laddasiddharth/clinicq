@@ -68,3 +68,10 @@ describe('env OTP settings (3.3, D-32)', () => {
     ).toBe(true);
   });
 });
+
+describe('env demo reset (5.5, D-49)', () => {
+  it('is off unless DEMO_RESET=true', () => {
+    expect(EnvSchema.parse(base).DEMO_RESET).toBe(false);
+    expect(EnvSchema.parse({ ...base, DEMO_RESET: 'true' }).DEMO_RESET).toBe(true);
+  });
+});

@@ -46,6 +46,11 @@ export const EnvSchema = z
       .enum(['true', 'false'])
       .default('true')
       .transform((v) => v === 'true'),
+    /** Rebuild the public demo clinic nightly at 02:30 IST (5.5, D-49). */
+    DEMO_RESET: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
     /** Shared with the frontend (Vercel): trust its x-clinicq-client-ip header (D-43). */
     PROXY_SECRET: optional(z.string().min(32, 'PROXY_SECRET must be at least 32 characters')),
     /** Error tracking (5.1, D-45). Empty = off. */

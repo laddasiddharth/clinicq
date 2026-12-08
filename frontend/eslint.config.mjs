@@ -6,6 +6,7 @@ const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   // Phase 5.2: system fonts only, no images except inline SVG (patient pages on cheap phones, Slow 4G).
+  // The one exception is the landing page's screenshots (src/app/page.tsx, D-49), disabled per line.
   {
     rules: {
       'no-restricted-imports': [

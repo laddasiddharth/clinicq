@@ -63,6 +63,8 @@ model Clinic {
   address   String?
   phone     String?
   timezone  String   @default("Asia/Kolkata")
+  /// The public demo clinic (D-49): rebuilt nightly; staff accounts and details locked.
+  isDemo    Boolean  @default(false) @map("is_demo")
   createdAt DateTime @default(now()) @map("created_at")
 
   staff   Staff[]

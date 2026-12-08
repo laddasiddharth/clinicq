@@ -5,9 +5,13 @@
   "type": "module",
   "scripts": {
     "e2e": "playwright test",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "screenshots": "node screenshots.ts"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.2"
+  },
+  "dependencies": {
+    "@clinicq/shared": "*"
   }
 }

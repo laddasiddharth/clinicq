@@ -21,6 +21,7 @@ export type ErrorCode =
   | 'EMAIL_TAKEN'
   | 'DOCTOR_LINKED'
   | 'DB_UNAVAILABLE'
+  | 'DEMO_LOCKED'
   | 'INTERNAL';
 
 /** Throw this from services; the error middleware turns it into `{ error: { code, message } }`. */

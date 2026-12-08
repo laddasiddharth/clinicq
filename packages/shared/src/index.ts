@@ -12,3 +12,4 @@ export * from './schemas/admin';
 export * from './schemas/reports';
 export * from './utils/scrub';
 export * from './locales';
+export * from './demo';

@@ -45,7 +45,7 @@ The service is defined in [`render.yaml`](../render.yaml) (a Render Blueprint).
    curl https://<service>.onrender.com/health      # {"ok":true}
    curl https://<service>.onrender.com/health/db   # {"ok":true,"db":"up"}
    ```
-6. Create the first clinic: register through the web app (`/register`), or seed a demo clinic once with `npm -w backend run db:seed` from your machine against the prod `DATABASE_URL` (needs `SEED_PASSWORD`; it creates `@demo.test` logins, so don't do this for a real clinic's database).
+6. Create the first clinic: register through the web app (`/register`). The public demo clinic the landing page links to (`/c/demo-clinic`, logins `@demo.test` / `demo1234`) appears by itself: with `DEMO_RESET=true` (set in `render.yaml`) the backend builds it at boot if it's missing and rebuilds it every night at 02:30 IST (D-49). Its staff accounts and clinic details are locked; other clinics in the same database are untouched. Set `DEMO_RESET=false` to run without a demo.
 
 ### Things that break deploys
 

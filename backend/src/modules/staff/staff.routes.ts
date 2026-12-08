@@ -8,13 +8,14 @@ import {
 import { Router } from 'express';
 import { routeParam } from '../../lib/params';
 import { requireAuth, requireRole } from '../../middleware/auth';
+import { blockDemoChanges } from '../../middleware/demoLock';
 import { assertStaffInClinic, staffOf } from '../../middleware/scopeClinic';
 import { addStaff, listStaff, resetPassword, updateStaff } from './staff.service';
 
 /** Staff accounts of my clinic (Phase 4.2, D-36). Owner only. Mounted at /staff. */
 export function createStaffRouter() {
   const router = Router();
-  router.use(requireAuth, requireRole('OWNER'));
+  router.use(requireAuth, requireRole('OWNER'), blockDemoChanges); // demo: read only (D-49)
 
   router.get('/', async (req, res) => {
     const body: StaffListResponse = { staff: await listStaff(staffOf(req).clinicId) };
