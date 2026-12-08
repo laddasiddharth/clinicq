@@ -167,13 +167,17 @@ const label = (t: QueueTokenRef) => (t.isPriority ? 'E' : String(t.tokenNo));
 function DoctorColumn({ doctor, flashing }: { doctor: Doctor; flashing: boolean }) {
   const t = useTranslations('Display');
   const s = doctor.snapshot;
-  const note = !s
-    ? t('notStarted')
-    : s.status === 'CLOSED'
+  // Hours are read when the page loads (it reloads every 6 h); an empty queue after the
+  // doctor's last session says "Closed for today" rather than "Not started yet".
+  const idleAfterHours = doctor.doneForToday && !s?.current && !s?.waitingCount;
+  const note =
+    s?.status === 'CLOSED' || (idleAfterHours && s?.status !== 'PAUSED')
       ? t('closed')
-      : s.status === 'PAUSED'
-        ? t('break')
-        : null;
+      : !s
+        ? t('notStarted')
+        : s.status === 'PAUSED'
+          ? t('break')
+          : null;
 
   return (
     <section

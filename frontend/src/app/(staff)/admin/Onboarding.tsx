@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Alert } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
+import { clinicLink } from '@/lib/webUrl';
 
 interface Step {
   title: string;
@@ -92,7 +93,13 @@ export function Onboarding() {
         <p className="text-sm font-semibold uppercase tracking-wide text-teal-700">ClinicQ</p>
         <h1 className="text-3xl font-bold">{data.clinic.name}</h1>
         <p className="mt-1 text-lg text-slate-600">
-          Patient link: <span className="font-mono text-slate-900">/c/{data.clinic.slug}</span>
+          Patient link:{' '}
+          <a
+            href={clinicLink(data.clinic.slug)}
+            className="break-all font-mono text-slate-900 underline underline-offset-2"
+          >
+            {clinicLink(data.clinic.slug)}
+          </a>
         </p>
       </div>
 

@@ -128,7 +128,12 @@ export async function getDisplay(
 
   const doctors = await prisma.doctor.findMany({
     where: { clinicId: clinic.id, isActive: true },
-    select: { id: true, name: true, queueDays: { where: { date: today }, select: { id: true } } },
+    select: {
+      id: true,
+      name: true,
+      hours: true,
+      queueDays: { where: { date: today }, select: { id: true } },
+    },
     orderBy: { name: 'asc' },
   });
 
@@ -138,7 +143,10 @@ export async function getDisplay(
       doctors.map(async (d) => {
         const queue = d.queueDays[0];
         const snapshot = queue ? (await buildSnapshots(prisma, queue.id, now)).public : null;
-        return { id: d.id, name: d.name, snapshot };
+        // No session left today (or no hours): the TV says "Closed for today", not "Not started".
+        const check = isAcceptingTokens(d.hours, clinic.timezone, now);
+        const doneForToday = !check.ok && check.reason !== 'TOO_EARLY';
+        return { id: d.id, name: d.name, snapshot, doneForToday };
       }),
     ),
   };
@@ -176,6 +184,12 @@ export async function getTokenView(tokenId: string, now: Date = new Date()): Pro
     peopleAhead = countAhead(line, token);
   }
 
+  // "Now serving" is the patient with the doctor right now, as on the TV: none between patients.
+  const inRoom = await prisma.token.findFirst({
+    where: { queueDayId: queueDay.id, status: 'CALLED' },
+    select: { tokenNo: true },
+  });
+
   const showEstimate = inLine && doctor.isActive && queueDay.status !== 'CLOSED';
   const estimate = showEstimate
     ? estimateFor(peopleAhead, await loadEstimateContext(prisma, queueDay.id, now))
@@ -202,7 +216,7 @@ export async function getTokenView(tokenId: string, now: Date = new Date()): Pro
       queueDayId: queueDay.id,
       status: queueDay.status,
       version: queueDay.version,
-      currentTokenNo: queueDay.currentTokenNo > 0 ? queueDay.currentTokenNo : null,
+      currentTokenNo: inRoom?.tokenNo ?? null,
     },
     date: queueDay.date.toISOString().slice(0, 10),
     isFuture,

@@ -71,6 +71,7 @@ export interface TokenView {
     queueDayId: string;
     status: QueueStatus;
     version: number;
+    /** The token with the doctor now ("Now serving"); null between patients, as on the TV. */
     currentTokenNo: number | null;
   };
   /** The queue's clinic-local date, yyyy-MM-dd. */
@@ -159,6 +160,14 @@ export interface ClientToServerEvents {
 /** GET /public/clinics/:slug/display — the waiting-room TV (D-26). Public data only. */
 export interface PublicDisplayResponse {
   clinic: { name: string; slug: string };
-  /** Every active doctor, by name. `snapshot` is null until today's queue exists (D-10). */
-  doctors: { id: string; name: string; snapshot: PublicQueueSnapshot | null }[];
+  /**
+   * Every active doctor, by name. `snapshot` is null until today's queue exists (D-10).
+   * `doneForToday`: no session left today (or no hours), as of this response.
+   */
+  doctors: {
+    id: string;
+    name: string;
+    snapshot: PublicQueueSnapshot | null;
+    doneForToday: boolean;
+  }[];
 }

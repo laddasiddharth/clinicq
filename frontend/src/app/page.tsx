@@ -3,10 +3,17 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import QRCode from 'qrcode';
 
+const title = 'ClinicQ: live clinic queue on the patient’s phone';
+const description =
+  'Patients scan a QR code, take a token and watch their place in the queue live on their phone. Reception runs the queue with one button; a TV shows who is next.';
+
 export const metadata: Metadata = {
-  title: { absolute: 'ClinicQ: live clinic queue on the patient’s phone' },
-  description:
-    'Patients scan a QR code, take a token and watch their place in the queue live on their phone. Reception runs the queue with one button; a TV shows who is next.',
+  title: { absolute: title },
+  description,
+  alternates: { canonical: '/' },
+  // Link previews in WhatsApp, Slack, LinkedIn and the like.
+  openGraph: { title, description, url: '/', siteName: 'ClinicQ', type: 'website' },
+  twitter: { card: 'summary', title, description },
 };
 
 const primaryLink =

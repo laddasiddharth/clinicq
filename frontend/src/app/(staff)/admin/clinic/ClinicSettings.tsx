@@ -3,6 +3,7 @@
 import { type ClinicMeResponse, UpdateClinicInput } from '@clinicq/shared';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Alert, Button, TextField } from '@/components/ui';
+import { clinicLink } from '@/lib/webUrl';
 import { api, ApiError } from '@/lib/api';
 import { type FieldErrors, fieldErrors } from '@/lib/forms';
 import { useMe } from '../useMe';
@@ -91,8 +92,9 @@ export function ClinicSettings() {
       <div>
         <h1 className="text-3xl font-bold">Clinic details</h1>
         <p className="mt-1 text-lg text-slate-600">
-          Patient link: <span className="font-mono text-slate-900">/c/{clinic.slug}</span> (it is on
-          your printed poster, so it can&apos;t change).
+          Patient link:{' '}
+          <span className="break-all font-mono text-slate-900">{clinicLink(clinic.slug)}</span> (it
+          is on your printed poster, so it can&apos;t change).
         </p>
       </div>
       {!isOwner && <Alert tone="info">Only the clinic owner can change these.</Alert>}

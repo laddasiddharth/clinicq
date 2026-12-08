@@ -154,7 +154,7 @@ function Room({
             {current.calledAt && <p className="mt-1">Called at {formatTime(current.calledAt)}</p>}
           </>
         ) : (
-          <p className="mt-2 text-2xl">Nobody called yet.</p>
+          <p className="mt-2 text-2xl">Nobody in the room.</p>
         )}
       </section>
 

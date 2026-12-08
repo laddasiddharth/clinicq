@@ -11,7 +11,7 @@ import { createClinic, createDoctor, createStaff } from '../../../test/factories
 import { loginAs, phone } from '../../../test/http';
 import { createApp } from '../../app';
 import { prisma } from '../../db/prisma';
-import { getPublicClinic, tokenMessage } from './public.service';
+import { getDisplay, getPublicClinic, tokenMessage } from './public.service';
 
 describe('tokenMessage', () => {
   const base = {
@@ -233,6 +233,8 @@ describeDb('public reads', () => {
     await act(desk, `/queues/${queueDayId}/next`); // #2 called
     await act(desk, `/tokens/${ids[1]}/done`);
     expect((await view(ids[1]!)).message).toBe('Consultation done. Get well soon.');
+    // Nobody with the doctor now: "Now serving" is empty, as on the TV.
+    expect((await view(ids[2]!)).queue.currentTokenNo).toBeNull();
 
     await act(desk, `/queues/${queueDayId}/close`);
     v = await view(ids[2]!);
@@ -441,6 +443,28 @@ describeDb('waiting-room display (D-26)', () => {
       .send({ patientName: 'P', patientPhone: phone(1) });
     await prisma.queueDay.updateMany({ data: { date: new Date('2020-01-01T00:00:00Z') } });
     expect((await display(clinic.slug)).doctors[0]!.snapshot).toBeNull();
+  });
+
+  it('doneForToday: no session left today, or no hours', async () => {
+    const clinic = await createClinic(); // Asia/Kolkata
+    // Tuesday 8 Dec 2026, 12:00 IST.
+    const noon = new Date('2026-12-08T06:30:00Z');
+    const morning = { weekday: 2, startTime: '09:00', endTime: '11:00' };
+    await createDoctor(clinic.id, 'Dr. A Morning', { hours: [morning] });
+    await createDoctor(clinic.id, 'Dr. B Evening too', {
+      hours: [morning, { weekday: 2, startTime: '17:00', endTime: '20:00' }],
+    });
+    await createDoctor(clinic.id, 'Dr. C No hours');
+    await createDoctor(clinic.id, 'Dr. D Open', {
+      hours: [{ weekday: 2, startTime: '10:00', endTime: '14:00' }],
+    });
+    const body = await getDisplay(clinic.slug, noon);
+    expect(body.doctors.map((d) => [d.name, d.doneForToday])).toEqual([
+      ['Dr. A Morning', true],
+      ['Dr. B Evening too', false],
+      ['Dr. C No hours', true],
+      ['Dr. D Open', false],
+    ]);
   });
 
   it('unknown slug → 404', async () => {

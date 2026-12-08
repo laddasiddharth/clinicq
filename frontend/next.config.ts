@@ -28,6 +28,26 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [{ source: '/api/:path*', destination: `${API_ORIGIN}/:path*` }];
   },
+  async headers() {
+    // A token link is the patient's credential (D-09) and staff pages are private: keep both
+    // out of search results even if a link gets posted somewhere.
+    const noindex = [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }];
+    return [
+      {
+        source: '/:path*',
+        headers: [
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          // Nothing here is meant to be framed; stops clickjacking of the staff panel.
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+          { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+        ],
+      },
+      ...['/t/:path*', '/panel', '/doctor', '/admin/:path*', '/reports', '/login'].map(
+        (source) => ({ source, headers: noindex }),
+      ),
+    ];
+  },
 };
 
 // Error tracking (D-45). Source maps are uploaded only when SENTRY_AUTH_TOKEN is set (Vercel

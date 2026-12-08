@@ -31,7 +31,7 @@ interface TokenView {                    // GET /public/tokens/:id
   id: string; tokenNo: number; isPriority: boolean; status: TokenStatus;
   patientName: string;                   // only this token's own name
   doctor: { id: string; name: string }; clinic: { name: string; slug: string };
-  queue: { queueDayId: string; status: QueueStatus; version: number; currentTokenNo: number | null };
+  queue: { queueDayId: string; status: QueueStatus; version: number; currentTokenNo: number | null }; // the CALLED token ("Now serving"), null between patients
   date: string;                          // the queue's clinic-local date, yyyy-MM-dd
   isFuture: boolean;                     // booked for a later day (D-40): no position/estimate yet
   startsAt: string | null;               // first session start that day (ISO), future tokens only
@@ -76,7 +76,7 @@ interface TokenView {                    // GET /public/tokens/:id
 | GET | `/public/tokens/:id` | — | `TokenView`. `estimate` only while WAITING today (none for a future booking: `isFuture`, `startsAt`, D-40); `peopleAhead` counts the CALLED patient + WAITING tokens called first; `message` per D-18. 404 unknown or malformed id |
 | DELETE | `/public/tokens/:id` | — | 200 `TokenView` (status CANCELLED). WAITING/SKIPPED → CANCELLED; already CANCELLED → 200 (no change); CALLED/DONE → 409 `INVALID_STATE`; 404 unknown or malformed id. No `expectedVersion` (D-23). |
 | GET | `/public/queues/:queueDayId` | — | `PublicQueueSnapshot` |
-| GET | `/public/clinics/:slug/display` | — | **PublicDisplayResponse** `{ clinic: {name, slug}, doctors: [{ id, name, snapshot: PublicQueueSnapshot \| null }] }` — every active doctor by name; `snapshot` null until today's queue exists; never creates queue days (D-26). 404 unknown slug |
+| GET | `/public/clinics/:slug/display` | — | **PublicDisplayResponse** `{ clinic: {name, slug}, doctors: [{ id, name, snapshot: PublicQueueSnapshot | null, doneForToday }] }` — every active doctor by name; `snapshot` null until today's queue exists; `doneForToday` = no session left today or no hours (the TV shows "Closed for today"); never creates queue days (D-26).\| null }] }` — every active doctor by name; `snapshot` null until today's queue exists; never creates queue days (D-26). 404 unknown slug |
 | POST | `/public/otp/send` | **OtpSendInput** `{ phone }` | 202 **OtpSendResponse** `{ requestId, expiresInSec: 300, resendAfterSec: 30 }`. 429 `RATE_LIMITED` after 3 per phone or 10 per IP per hour (DB counts, D-12); 503 `OTP_SEND_FAILED` (not counted, D-32); 503 `OTP_UNAVAILABLE` in production without an SMS notifier (D-41); 400 invalid phone |
 | POST | `/public/otp/verify` | **OtpVerifyInput** `{ requestId, code }` | 200 **OtpVerifyResponse** `{ otpTicket, expiresInSec: 600 }` (JWT, issuer `clinicq-otp`, `{phone}`). 400 `OTP_INVALID` with `details.reason` NOT_FOUND / WRONG_CODE (+ `attemptsLeft`) / EXPIRED / USED / TOO_MANY_ATTEMPTS (5 tries) |
 | POST | `/public/clinics/:slug/find-tokens` | **FindTokensInput** `{ otpTicket }` | 200 **FindTokensResponse** `{ tokens: TokenView[] }`: today's WAITING / CALLED / SKIPPED tokens for the ticket's phone at this clinic, then tomorrow's bookings (D-40), oldest first (may be empty). Always needs a ticket, whatever REQUIRE_OTP says (D-33). 401 `OTP_INVALID`; 400 no ticket; 404 unknown slug |

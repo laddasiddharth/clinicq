@@ -211,7 +211,7 @@ function QueueView({
             </>
           ) : (
             <p className="mt-2 text-xl">
-              {waiting.length ? 'Nobody called yet.' : 'No one waiting.'}
+              {waiting.length ? 'Nobody in the room.' : 'No one waiting.'}
             </p>
           )}
         </div>
