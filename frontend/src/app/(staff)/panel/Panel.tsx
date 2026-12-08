@@ -2,6 +2,7 @@
 
 import type { StaffQueueSnapshot, StaffTokenRow } from '@clinicq/shared';
 import { type ReactNode, useEffect, useState } from 'react';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ConnectionBanner } from '@/components/ConnectionBanner';
 import { Alert, Button } from '@/components/ui';
 import { formatTime } from '@/lib/format';
@@ -155,6 +156,9 @@ function QueueView({
   const closed = snap.status === 'CLOSED';
   const paused = snap.status === 'PAUSED';
   const undoable = useUndoable(snap.undoable);
+  // Close day asks first. The queue is fixed when asked, so the answer can't land on another one.
+  const [closeAsk, setCloseAsk] = useState<{ queueDayId: string; doctorName: string } | null>(null);
+  const askOpen = closeAsk?.queueDayId === snap.queueDayId && isDesk && !closed;
 
   // One place says what each action does and when it's allowed: buttons and shortcuts (D-25).
   const actions = {
@@ -251,20 +255,33 @@ function QueueView({
             <Button
               variant="danger"
               disabled={busy || locked}
-              onClick={() => {
-                if (
-                  window.confirm(
-                    `Close ${snap.doctorName}'s queue for today? Everyone still waiting will be cancelled.`,
-                  )
-                ) {
-                  void act(`/queues/${snap.queueDayId}/close`);
-                }
-              }}
+              onClick={() =>
+                setCloseAsk({ queueDayId: snap.queueDayId, doctorName: snap.doctorName })
+              }
             >
               Close day
             </Button>
           )}
         </div>
+
+        <ConfirmDialog
+          open={askOpen}
+          title={`Close ${closeAsk?.doctorName ?? snap.doctorName}'s queue for today?`}
+          confirmLabel="Close day"
+          onCancel={() => setCloseAsk(null)}
+          onConfirm={() => {
+            const target = closeAsk;
+            setCloseAsk(null);
+            if (target && !busy && !locked) void act(`/queues/${target.queueDayId}/close`);
+          }}
+        >
+          <p>
+            {waiting.length
+              ? `Everyone still waiting (${waiting.length}) will be cancelled.`
+              : 'Nobody is waiting.'}{' '}
+            No more tokens can be taken for today.
+          </p>
+        </ConfirmDialog>
 
         {isDesk && !closed && (
           <WalkInForm doctorId={snap.doctorId} onAdded={onWalkIn} disabled={busy || locked} />

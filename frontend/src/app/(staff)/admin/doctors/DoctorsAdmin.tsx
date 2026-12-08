@@ -3,6 +3,7 @@
 import { DoctorInput, DoctorUpdateInput, type StaffDoctor } from '@clinicq/shared';
 import Link from 'next/link';
 import { type FormEvent, useEffect, useState } from 'react';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Alert, Button, TextField } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { type FieldErrors, fieldErrors } from '@/lib/forms';
@@ -148,6 +149,8 @@ export function DoctorsAdmin() {
   const [editing, setEditing] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  /** The doctor whose "Absent today" is waiting for a yes. */
+  const [absentAsk, setAbsentAsk] = useState<StaffDoctor | null>(null);
 
   useEffect(() => {
     if (!me) return;
@@ -184,11 +187,8 @@ export function DoctorsAdmin() {
     }
   }
 
+  /** After the ConfirmDialog's yes. */
   async function markAbsent(doctor: StaffDoctor) {
-    const ok = window.confirm(
-      `Mark ${doctor.name} absent today?\n\nToday's queue closes and anyone waiting is told the doctor is unavailable. You can undo it on the reception panel for 30 seconds.`,
-    );
-    if (!ok) return;
     setBusyId(doctor.id);
     setNotice(null);
     try {
@@ -313,7 +313,7 @@ export function DoctorsAdmin() {
                       <Button
                         variant="secondary"
                         disabled={busyId === d.id}
-                        onClick={() => void markAbsent(d)}
+                        onClick={() => setAbsentAsk(d)}
                       >
                         Absent today
                       </Button>
@@ -334,6 +334,21 @@ export function DoctorsAdmin() {
           ))}
         </ul>
       )}
+
+      <ConfirmDialog
+        open={absentAsk !== null}
+        title={`Mark ${absentAsk?.name ?? 'this doctor'} absent today?`}
+        confirmLabel="Mark absent"
+        onCancel={() => setAbsentAsk(null)}
+        onConfirm={() => {
+          const doctor = absentAsk;
+          setAbsentAsk(null);
+          if (doctor) void markAbsent(doctor);
+        }}
+      >
+        <p>Today’s queue closes and anyone waiting is told the doctor is unavailable.</p>
+        <p>You can undo it on the reception panel for 30 seconds.</p>
+      </ConfirmDialog>
     </main>
   );
 }
