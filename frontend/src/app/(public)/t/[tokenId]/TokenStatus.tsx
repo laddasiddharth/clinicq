@@ -10,6 +10,7 @@ import { api, ApiError } from '@/lib/api';
 import { useErrorText } from '@/lib/errorText';
 import { formatDate, formatTime } from '@/lib/format';
 import { useQueueRoom } from '@/lib/socket';
+import { listensForUpdates } from './liveness';
 
 /** Statuses that can still change, so the page keeps listening. */
 const LIVE: ReadonlySet<TokenView['status']> = new Set(['WAITING', 'CALLED', 'SKIPPED']);
@@ -57,7 +58,7 @@ export function TokenStatus({ initial }: { initial: TokenView }) {
 
   const live = LIVE.has(token.status);
   const { connectionState } = useQueueRoom(
-    live ? token.queue.queueDayId : null,
+    listensForUpdates(token) ? token.queue.queueDayId : null,
     'queue',
     () => void refetch(),
     { onResync: () => void refetch(), version: token.queue.version },
