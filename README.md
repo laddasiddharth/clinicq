@@ -85,7 +85,11 @@ Other details:
 - **End of day:** queues of past days close themselves; leftover WAITING tokens are cancelled (D-11, D-38).
 - **Data retention:** phone numbers older than 90 days are redacted every night (D-38).
 - **"Now serving"** on the patient's page and the TV is the patient with the doctor right now; between patients both show "—". After a doctor's last session the TV says "Closed for today".
-- **Big actions ask first:** Close day and Absent today open a confirmation inside the page (keyboard shortcuts pause while it is open), so they also work in browsers that block pop-ups.
+- **Big actions ask first:** Close day, Absent today and deactivating a doctor or a staff account open a confirmation inside the page (keyboard shortcuts pause while it is open), so they also work in browsers that block pop-ups.
+- **Full days show up front (D-52):** when a doctor's tokens for today are used up, the patient page says so before the form and offers only tomorrow, if it has numbers left. Doctors who can't be booked right now stay listed under "Other doctors" with the reason and when they're next in.
+- **Honest wait estimates (D-52):** very short visits (a rushed run of Call next taps) don't count, and the average never drops below half of the doctor's usual consultation time, so a patient is never told "under 5 min" by mistake.
+- **The public demo sends no SMS (D-52):** its seeded phone numbers look real, so phone alerts are skipped there. Telegram alerts that a visitor links themself still arrive.
+- **Each role lands on its own screen (D-51):** doctors go to the doctor view, reception and owners to the panel, with links between the screens they may use. Only failed logins count toward the login limit.
 
 ## Architecture
 
@@ -209,7 +213,7 @@ Each queue has **two Socket.IO rooms** (D-05), because patients' browsers must n
 - **Staff sockets use a 60-second ticket** from `GET /auth/socket-ticket`, because the session cookie never reaches the socket server across the Vercel and Render domains (D-21).
 - **Connection banner (D-22):** a yellow "Reconnecting…" when the socket drops, and a red "Offline" after 10 s or when the browser reports no network.
 - **Offline panel (D-50):** while Offline, Call next, Done and Skip still work. Each one is saved in an IndexedDB outbox, the panel shows the predicted queue with the unsent actions marked, and they are replayed in order once the connection is back. Outbox actions expire after 15 minutes.
-- **Scale-out (D-39):** with `REDIS_URL` set, several backend instances share rooms and rate limits through Redis. The pilot runs one instance and no Redis.
+- **Scale-out (D-39):** with `REDIS_URL` set, several backend instances share rooms and rate limits through Redis. The pilot runs one instance and no Redis. `npm -w backend run scaleout` runs two instances behind a round-robin proxy: a phone listening on one instance sees Call next pressed on the other, and the login limit counts tries across both.
 - **The TV** plays a two-tone chime made with the Web Audio API (no audio file), then speaks "Token 12, Dr. Rao" (D-27).
 
 ## Privacy and security
@@ -346,7 +350,7 @@ npm run format                                  # Prettier
 | `frontend` | outbox prediction and replay, formatting, translations (every key and placeholder present in `en`, `te` and `hi`)                                               |
 | `e2e`      | the whole path in Chrome, below                                                                                                                                 |
 
-At the time of writing that is 36 shared, 300 backend and 427 frontend tests, plus the end-to-end test. The 4 skipped backend tests are the Redis scale-out ones; they run when `REDIS_URL_TEST` is set.
+At the time of writing that is 36 shared, 309 backend and 442 frontend tests, plus the end-to-end test. 4 of the backend tests are the Redis scale-out ones; they are skipped unless `REDIS_URL_TEST` is set (for example `docker run -d -p 6380:6379 redis:7-alpine` and `REDIS_URL_TEST=redis://localhost:6380`).
 
 - Backend tests use Vitest and Supertest over real HTTP against `DATABASE_URL_TEST`; `beforeEach` truncates the tables. Concurrency tests fire real parallel requests with `Promise.all`.
 - DB tests are skipped when `DATABASE_URL_TEST` is empty; CI always runs them with a Postgres service container.
@@ -443,7 +447,7 @@ For `/t/<tokenId>`, take any `WAITING` token id from today's seeded tokens.
 | File                                         | What's in it                                                          |
 | -------------------------------------------- | --------------------------------------------------------------------- |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | ground rules, system diagram, request lifecycle, numbering, real-time |
-| [docs/DECISIONS.md](docs/DECISIONS.md)       | D-01 to D-50: every behaviour decision and why                        |
+| [docs/DECISIONS.md](docs/DECISIONS.md)       | D-01 to D-52: every behaviour decision and why                        |
 | [docs/API.md](docs/API.md)                   | REST endpoints, socket events, error codes                            |
 | [docs/DEPLOY.md](docs/DEPLOY.md)             | Neon, Render, Vercel, monitoring                                      |
 | [docs/PILOT.md](docs/PILOT.md)               | pilot runbook                                                         |
