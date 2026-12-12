@@ -71,13 +71,21 @@ class LenientRedisStore extends RedisStore {
  * Create limiters inside router factories so each app instance (and each test) starts fresh.
  */
 export function createRateLimiter(
-  opts: { name: string; windowMs: number; limit: number; message: string },
+  opts: {
+    name: string;
+    windowMs: number;
+    limit: number;
+    message: string;
+    /** Count only requests that fail (status >= 400), e.g. wrong passwords (D-51). */
+    skipSuccessfulRequests?: boolean;
+  },
   { enabled = true, redis = getRedis() }: RateLimitOptions = {},
 ): RequestHandler {
   if (!enabled) return (_req, _res, next) => next();
   return rateLimit({
     windowMs: opts.windowMs,
     limit: opts.limit,
+    skipSuccessfulRequests: opts.skipSuccessfulRequests ?? false,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     store: redis ? new LenientRedisStore(opts.name, redis) : undefined,

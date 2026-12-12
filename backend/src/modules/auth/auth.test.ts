@@ -153,4 +153,26 @@ describeDb('auth', () => {
     expect(res.status).toBe(429);
     expect(res.body.error.code).toBe('RATE_LIMITED');
   });
+
+  // A clinic's staff share one Wi-Fi IP (and demo visitors a carrier NAT): normal logins must not
+  // lock everyone out; only wrong passwords count (D-51).
+  it('does not count successful logins toward the limit', async () => {
+    await setup();
+    for (let i = 0; i < 12; i++) {
+      await request(app)
+        .post('/auth/login')
+        .send({ email: 'reception@test.local', password: TEST_PASSWORD })
+        .expect(200);
+    }
+    for (let i = 0; i < 9; i++) {
+      await request(app)
+        .post('/auth/login')
+        .send({ email: 'reception@test.local', password: 'wrong' })
+        .expect(401);
+    }
+    await request(app)
+      .post('/auth/login')
+      .send({ email: 'doc@test.local', password: TEST_PASSWORD })
+      .expect(200);
+  });
 });

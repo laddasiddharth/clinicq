@@ -18,6 +18,8 @@ export function createAuthRouter(rateLimits: RateLimitOptions = {}) {
       windowMs: 15 * 60 * 1000,
       limit: 10,
       message: 'Too many login attempts. Please wait 15 minutes and try again.',
+      // Only wrong passwords count: a clinic's staff share one IP (D-51).
+      skipSuccessfulRequests: true,
     },
     rateLimits,
   );

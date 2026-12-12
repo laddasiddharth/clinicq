@@ -5,6 +5,7 @@ import { ConnectionBanner } from '@/components/ConnectionBanner';
 import { Alert, Button } from '@/components/ui';
 import { formatTime } from '@/lib/format';
 import { OutboxBar } from '../OutboxBar';
+import { StaffLinks } from '../StaffLinks';
 import { useShortcuts } from '../useShortcuts';
 import { useStaffQueue } from '../useStaffQueue';
 
@@ -36,7 +37,8 @@ export function DoctorView() {
           </p>
           <h1 className="text-2xl font-bold">{snap?.doctorName ?? 'Doctor view'}</h1>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <StaffLinks role={staff.role} page="doctor" />
           <span className="text-slate-600">{staff.name}</span>
           <Button variant="secondary" onClick={q.logout}>
             Log out

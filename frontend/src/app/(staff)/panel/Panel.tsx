@@ -8,6 +8,7 @@ import { Alert, Button } from '@/components/ui';
 import { formatTime } from '@/lib/format';
 import { OutboxBar } from '../OutboxBar';
 import type { OutboxKind } from '../outbox';
+import { StaffLinks } from '../StaffLinks';
 import { useShortcuts } from '../useShortcuts';
 import { useStaffQueue } from '../useStaffQueue';
 import { WalkInForm } from './WalkInForm';
@@ -60,9 +61,10 @@ export function Panel() {
           <p className="text-sm font-semibold uppercase tracking-wide text-teal-700">
             {staff.clinicName}
           </p>
-          <h1 className="text-2xl font-bold">Reception panel</h1>
+          <h1 className="text-2xl font-bold">{isDesk ? 'Reception panel' : 'Queue'}</h1>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <StaffLinks role={staff.role} page="panel" />
           <span className="text-slate-600">{staff.name}</span>
           <Button variant="secondary" onClick={logout}>
             Log out
@@ -284,7 +286,12 @@ function QueueView({
         </ConfirmDialog>
 
         {isDesk && !closed && (
-          <WalkInForm doctorId={snap.doctorId} onAdded={onWalkIn} disabled={busy || locked} />
+          <WalkInForm
+            key={snap.doctorId}
+            doctorId={snap.doctorId}
+            onAdded={onWalkIn}
+            disabled={busy || locked}
+          />
         )}
       </section>
 

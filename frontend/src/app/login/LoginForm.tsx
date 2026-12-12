@@ -27,8 +27,12 @@ export function LoginForm() {
     setFormError(null);
     setSubmitting(true);
     try {
-      await api<AuthResponse>('/auth/login', { method: 'POST', body: parsed.data });
-      router.replace('/panel');
+      const { staff } = await api<AuthResponse>('/auth/login', {
+        method: 'POST',
+        body: parsed.data,
+      });
+      // A doctor's own screen is the doctor view; desk roles start on the panel (D-51).
+      router.replace(staff.role === 'DOCTOR' ? '/doctor' : '/panel');
       // cacheComponents keeps this page alive (Activity); after logout it would come back
       // still "submitting" with the password filled in.
       setPassword('');
