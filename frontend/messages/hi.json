@@ -65,7 +65,10 @@
     "gettingToken": "आपका टोकन लिया जा रहा है…",
     "booking": "बुक हो रहा है…",
     "sendingCode": "कोड भेजा जा रहा है…",
-    "sendCode": "कोड भेजें"
+    "sendCode": "कोड भेजें",
+    "fullToday": "आज के टोकन खत्म हो गए",
+    "fullTodayBookTomorrow": "आज के टोकन खत्म हो गए। कल के लिए बुक करें, {time}",
+    "otherDoctors": "दूसरे डॉक्टर"
   },
   "Code": {
     "title": "कोड डालें",

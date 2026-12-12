@@ -124,6 +124,9 @@ export interface PublicDoctor {
   waitingCount: number;
   /** ISO start of the doctor's first session tomorrow; null = no session, so no booking (D-40). */
   tomorrowStartsAt: string | null;
+  /** Today's / tomorrow's queue has reached the daily token limit: no QR tokens (D-52). */
+  todayFull: boolean;
+  tomorrowFull: boolean;
 }
 
 export interface PublicClinicResponse {

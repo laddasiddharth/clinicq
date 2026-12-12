@@ -64,15 +64,18 @@ async function loadPublicClinic(
   const clinic = await prisma.clinic.findUnique({ where: { slug } });
   if (!clinic) throw notFound('Clinic');
   const today = clinicToday(clinic.timezone, now);
+  const tomorrow = addDays(today, 1);
 
   const doctors = await prisma.doctor.findMany({
     where: { clinicId: clinic.id, isActive: true },
     include: {
       hours: true,
       queueDays: {
-        where: { date: today },
+        where: { date: { in: [today, tomorrow] } },
         select: {
+          date: true,
           status: true,
+          lastTokenNo: true,
           _count: { select: { tokens: { where: { status: 'WAITING' } } } },
         },
       },
@@ -82,7 +85,10 @@ async function loadPublicClinic(
 
   const visible: PublicDoctor[] = [];
   for (const d of doctors) {
-    const queue = d.queueDays[0];
+    const queue = d.queueDays.find((q) => q.date.getTime() === today.getTime());
+    const queueTomorrow = d.queueDays.find((q) => q.date.getTime() === tomorrow.getTime());
+    // Same rule as taking a token: the next number would pass the limit (D-52).
+    const full = (q: typeof queue) => (q?.lastTokenNo ?? 0) >= d.dailyTokenLimit;
     // Absent today = staff closed today's queue: hidden like an inactive doctor (DECISIONS).
     if (queue?.status === 'CLOSED') continue;
 
@@ -100,7 +106,9 @@ async function loadPublicClinic(
       nextOpenAt: nextOpenAt?.toISOString() ?? null,
       waitingCount: queue?._count.tokens ?? 0,
       tomorrowStartsAt:
-        firstSessionStart(d.hours, clinic.timezone, addDays(today, 1))?.toISOString() ?? null,
+        firstSessionStart(d.hours, clinic.timezone, tomorrow)?.toISOString() ?? null,
+      todayFull: full(queue),
+      tomorrowFull: full(queueTomorrow),
     });
   }
 

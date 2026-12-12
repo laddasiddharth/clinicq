@@ -65,7 +65,10 @@
     "gettingToken": "Getting your token…",
     "booking": "Booking…",
     "sendingCode": "Sending code…",
-    "sendCode": "Send code"
+    "sendCode": "Send code",
+    "fullToday": "Today's tokens are full",
+    "fullTodayBookTomorrow": "Today's tokens are full. Book for tomorrow, {time}",
+    "otherDoctors": "Other doctors"
   },
   "Code": {
     "title": "Enter the code",

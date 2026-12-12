@@ -34,15 +34,24 @@ const expiresAt = (inSec: number) => Date.now() + inSec * 1000;
 /** The days a patient can take or book a token with this doctor (D-40). */
 function daysFor(d: PublicDoctor): BookingDay[] {
   const days: BookingDay[] = [];
-  if (d.isOpenNow || d.closedReason === 'TOO_EARLY') days.push('today');
-  if (d.tomorrowStartsAt) days.push('tomorrow');
+  if ((d.isOpenNow || d.closedReason === 'TOO_EARLY') && !d.todayFull) days.push('today');
+  if (canBookTomorrow(d)) days.push('tomorrow');
   return days;
 }
+
+/** Has a session tomorrow with numbers left (D-40, D-52). */
+const canBookTomorrow = (d: PublicDoctor) => d.tomorrowStartsAt !== null && !d.tomorrowFull;
 
 type T = ReturnType<typeof useTranslations<'Clinic'>>;
 
 /** One line under the doctor's name in the list. */
 function statusText(d: PublicDoctor, t: T, locale: Locale): string {
+  // Full today: say so before the patient fills in the form (D-52).
+  if (d.todayFull && (d.isOpenNow || d.closedReason === 'TOO_EARLY')) {
+    return canBookTomorrow(d)
+      ? t('fullTodayBookTomorrow', { time: formatTime(d.tomorrowStartsAt!, locale) })
+      : t('fullToday');
+  }
   if (d.isOpenNow) return t('waitingCount', { count: d.waitingCount });
   switch (d.closedReason) {
     case 'TOO_EARLY':
@@ -50,7 +59,7 @@ function statusText(d: PublicDoctor, t: T, locale: Locale): string {
         ? t('startsAtBookLater', { time: formatTime(d.nextOpenAt, locale) })
         : t('bookLaterToday');
     case 'CLOSED':
-      if (d.tomorrowStartsAt) {
+      if (canBookTomorrow(d) && d.tomorrowStartsAt) {
         return t('doneBookTomorrow', { time: formatTime(d.tomorrowStartsAt, locale) });
       }
       return d.nextOpenAt
@@ -234,6 +243,9 @@ export function TakeTokenForm({
     <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
       <div className="rounded-xl bg-teal-50 p-4">
         <p className="text-xl font-semibold">{doctor.name}</p>
+        {doctor.todayFull && days[0] === 'tomorrow' && (
+          <p className="text-teal-900">{t('fullToday')}</p>
+        )}
         {days.length === 1 && (
           <p className="text-teal-900">
             {day === 'tomorrow' ? t('tomorrowPrefix') : ''}
@@ -312,6 +324,25 @@ export function TakeTokenForm({
             ? t('sendCode')
             : t(action)}
       </Button>
+
+      {/* The only bookable doctor is picked for the patient; still say why the others aren't. */}
+      {selectable.length === 1 && doctors.length > 1 && (
+        <section className="flex flex-col gap-2 border-t border-slate-200 pt-4">
+          <h2 className="text-lg font-semibold">{t('otherDoctors')}</h2>
+          <ul className="flex flex-col gap-2">
+            {doctors
+              .filter((d) => d.id !== doctor.id)
+              .map((d) => (
+                <li key={d.id} className="text-slate-600">
+                  <span className="font-semibold text-slate-800">{d.name}</span>
+                  {d.specialty && ` · ${d.specialty}`}
+                  <br />
+                  {statusText(d, t, locale)}
+                </li>
+              ))}
+          </ul>
+        </section>
+      )}
     </form>
   );
 }

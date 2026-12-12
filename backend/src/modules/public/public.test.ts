@@ -104,6 +104,8 @@ describeDb('public reads', () => {
         nextOpenAt: null,
         waitingCount: 0,
         tomorrowStartsAt: expect.any(String),
+        todayFull: false,
+        tomorrowFull: false,
       },
       expect.objectContaining({ id: doctor.id, isOpenNow: true, waitingCount: 2 }),
     ]);
@@ -132,6 +134,29 @@ describeDb('public reads', () => {
     expect(res.status).toBe(201);
     // Dropped right after the commit, fire-and-forget like the broadcast (D-20).
     await vi.waitFor(async () => expect(await waiting()).toBe(2));
+  });
+
+  // D-52: the patient sees "full" before filling in the form, not after.
+  it('clinic page: says when today or tomorrow has reached the daily token limit', async () => {
+    const clinic = await createClinic('Sunrise Clinic');
+    const doctor = await createDoctor(clinic.id, 'Dr. Full', {
+      alwaysOpen: true,
+      dailyTokenLimit: 1,
+    });
+    const page = async () =>
+      ((await request(app).get(`/public/clinics/${clinic.slug}`)).body as PublicClinicResponse)
+        .doctors[0]!;
+    expect(await page()).toMatchObject({ todayFull: false, tomorrowFull: false });
+
+    for (const day of ['today', 'tomorrow'] as const) {
+      const res = await request(app)
+        .post(`/public/doctors/${doctor.id}/tokens`)
+        .send({ patientName: `Patient ${day}`, patientPhone: phone(day === 'today' ? 1 : 2), day });
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
+    }
+    await vi.waitFor(async () =>
+      expect(await page()).toMatchObject({ todayFull: true, tomorrowFull: true }),
+    );
   });
 
   it('clinic page: unknown slug → 404', async () => {
