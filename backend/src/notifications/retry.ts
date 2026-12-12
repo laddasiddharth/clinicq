@@ -57,7 +57,9 @@ export async function runNotifyJob(job: NotifyJob, deps: NotifyDeps = {}): Promi
         notifyChannel: true,
         notifyAddress: true,
         lang: true,
-        queueDay: { select: { doctor: { select: { name: true } } } },
+        queueDay: {
+          select: { doctor: { select: { name: true, clinic: { select: { isDemo: true } } } } },
+        },
       },
     });
     if (!token || token.status !== 'WAITING') {
@@ -72,6 +74,11 @@ export async function runNotifyJob(job: NotifyJob, deps: NotifyDeps = {}): Promi
           ? (token.notifyAddress ?? '')
           : ''
         : token.patientPhone;
+    // The public demo's phones are made up and anyone can run its queue: never text them (D-52).
+    if (notifier.channel !== 'telegram' && token.queueDay.doctor.clinic.isDemo) {
+      logger.info({ ...log, reason: 'demo clinic' }, 'NOTIFY_SKIPPED');
+      return 'SKIPPED';
+    }
     if (!to || to === 'redacted') {
       logger.info({ ...log, reason: 'no address' }, 'NOTIFY_SKIPPED');
       return 'SKIPPED';

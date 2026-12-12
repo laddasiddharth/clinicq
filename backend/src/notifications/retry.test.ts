@@ -73,6 +73,49 @@ describeDb('runNotifyJob (D-30)', () => {
     expect(s.scheduled).toHaveLength(0);
   });
 
+  // The public demo's patients have made-up but real-looking numbers and anyone can run its
+  // queue: no SMS may ever go to them (D-52). Telegram is opt-in by the visitor, so it still works.
+  it('never texts patients of the demo clinic', async () => {
+    const token = await waitingToken();
+    const day = await prisma.queueDay.findUniqueOrThrow({
+      where: { id: token.queueDayId },
+      select: { doctor: { select: { clinicId: true } } },
+    });
+    await prisma.clinic.update({ where: { id: day.doctor.clinicId }, data: { isDemo: true } });
+    const { notifier, sent } = scripted();
+
+    const out = await runNotifyJob(
+      { type: 'ALMOST_TURN', tokenId: token.id, attempt: 0 },
+      { notifier },
+    );
+
+    expect(out).toBe('SKIPPED');
+    expect(sent).toHaveLength(0);
+  });
+
+  it('still sends Telegram alerts the demo visitor linked', async () => {
+    const token = await waitingToken();
+    const day = await prisma.queueDay.findUniqueOrThrow({
+      where: { id: token.queueDayId },
+      select: { doctor: { select: { clinicId: true } } },
+    });
+    await prisma.clinic.update({ where: { id: day.doctor.clinicId }, data: { isDemo: true } });
+    await prisma.token.update({
+      where: { id: token.id },
+      data: { notifyChannel: 'TELEGRAM', notifyAddress: '12345' },
+    });
+    const { notifier, sent } = scripted();
+    const telegram: Notifier = { ...notifier, channel: 'telegram' };
+
+    const out = await runNotifyJob(
+      { type: 'ALMOST_TURN', tokenId: token.id, attempt: 0 },
+      { notifier: telegram },
+    );
+
+    expect(out).toBe('SENT');
+    expect(sent[0]!.to).toBe('12345');
+  });
+
   it('retries after 1 s, 5 s and 30 s, then logs NOTIFY_FAILED', async () => {
     const token = await waitingToken();
     const fail = { ok: false, error: 'provider down' };
