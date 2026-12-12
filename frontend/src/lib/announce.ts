@@ -30,6 +30,20 @@ export function audioUnlocked(): boolean {
   return ctx?.state === 'running';
 }
 
+/**
+ * Call `cb` once audio starts running after `unlockAudio` gave up waiting: `resume()` from a
+ * click can take longer than its 300 ms on a slow or background tab. Returns an unsubscribe.
+ */
+export function onAudioRunning(cb: () => void): () => void {
+  const audio = ctx;
+  if (!audio) return () => {};
+  const listener = () => {
+    if (audio.state === 'running') cb();
+  };
+  audio.addEventListener('statechange', listener);
+  return () => audio.removeEventListener('statechange', listener);
+}
+
 /** Two soft tones, ~1.2 s. Does nothing while audio is locked. */
 export function chime(): void {
   if (!ctx || ctx.state !== 'running') return;

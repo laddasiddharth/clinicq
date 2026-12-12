@@ -151,6 +151,7 @@ export function DoctorsAdmin() {
   const [busyId, setBusyId] = useState<string | null>(null);
   /** The doctor whose "Absent today" is waiting for a yes. */
   const [absentAsk, setAbsentAsk] = useState<StaffDoctor | null>(null);
+  const [deactivateAsk, setDeactivateAsk] = useState<StaffDoctor | null>(null);
 
   useEffect(() => {
     if (!me) return;
@@ -322,7 +323,8 @@ export function DoctorsAdmin() {
                       <Button
                         variant="secondary"
                         disabled={busyId === d.id}
-                        onClick={() => void setActive(d, !d.isActive)}
+                        // Deactivating hides them from patients: ask first.
+                        onClick={() => (d.isActive ? setDeactivateAsk(d) : void setActive(d, true))}
                       >
                         {d.isActive ? 'Deactivate' : 'Reactivate'}
                       </Button>
@@ -348,6 +350,21 @@ export function DoctorsAdmin() {
       >
         <p>Today’s queue closes and anyone waiting is told the doctor is unavailable.</p>
         <p>You can undo it on the reception panel for 30 seconds.</p>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={deactivateAsk !== null}
+        title={`Deactivate ${deactivateAsk?.name ?? 'this doctor'}?`}
+        confirmLabel="Deactivate"
+        onCancel={() => setDeactivateAsk(null)}
+        onConfirm={() => {
+          const doctor = deactivateAsk;
+          setDeactivateAsk(null);
+          if (doctor) void setActive(doctor, false);
+        }}
+      >
+        <p>Patients can no longer take tokens for them. Their history and reports are kept.</p>
+        <p>You can reactivate them here at any time.</p>
       </ConfirmDialog>
     </main>
   );

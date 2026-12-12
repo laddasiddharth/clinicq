@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, useEffect, useRef } from 'react';
+import { type ReactNode, useEffect, useId, useRef } from 'react';
 import { Button } from './ui';
 
 /**
@@ -26,6 +26,8 @@ export function ConfirmDialog({
   onCancel: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  // Several dialogs can share a page (one per staff row): each needs its own title id.
+  const titleId = useId();
 
   useEffect(() => {
     const dialog = ref.current;
@@ -37,7 +39,7 @@ export function ConfirmDialog({
   return (
     <dialog
       ref={ref}
-      aria-labelledby="confirm-dialog-title"
+      aria-labelledby={titleId}
       // Escape: the browser would close the dialog itself; let the parent's state do it.
       onCancel={(e) => {
         e.preventDefault();
@@ -50,7 +52,7 @@ export function ConfirmDialog({
       className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/50"
     >
       <div className="flex flex-col gap-4 p-6 text-lg">
-        <h2 id="confirm-dialog-title" className="text-xl font-bold">
+        <h2 id={titleId} className="text-xl font-bold">
           {title}
         </h2>
         <div className="flex flex-col gap-2 text-slate-700">{children}</div>

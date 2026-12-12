@@ -1,10 +1,13 @@
 'use client';
 
 import { type StaffQueueSnapshot, WalkInInput, type WalkInResponse } from '@clinicq/shared';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { Alert, Button, TextField } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { type FieldErrors, fieldErrors } from '@/lib/forms';
+
+/** How long the "Token N for …" confirmation stays. */
+export const WALKIN_NOTICE_MS = 8_000;
 
 /** Add a walk-in (F4). Phone optional; Priority puts them next (D-08). */
 export function WalkInForm({
@@ -23,6 +26,13 @@ export function WalkInForm({
   const [errors, setErrors] = useState<FieldErrors>({});
   const [result, setResult] = useState<{ text: string; tone: 'info' | 'error' } | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // "Token 22 for …" is only news for a moment: drop it after a few seconds. Errors stay.
+  useEffect(() => {
+    if (result?.tone !== 'info') return;
+    const timer = setTimeout(() => setResult(null), WALKIN_NOTICE_MS);
+    return () => clearTimeout(timer);
+  }, [result]);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();

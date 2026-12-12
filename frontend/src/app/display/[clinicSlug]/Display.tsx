@@ -5,7 +5,7 @@ import type { Locale } from '@clinicq/shared/locales';
 import { useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { ConnectionBanner } from '@/components/ConnectionBanner';
-import { announcementText, chime, speak, unlockAudio } from '@/lib/announce';
+import { announcementText, chime, onAudioRunning, speak, unlockAudio } from '@/lib/announce';
 import { api } from '@/lib/api';
 import { formatTime } from '@/lib/format';
 import { type TokenCalled, useDisplayRoom } from '@/lib/socket';
@@ -93,11 +93,16 @@ export function Display({ initial }: { initial: PublicDisplayResponse }) {
   // Sound: try to start without a click (kiosk autoplay); ask for a click only if blocked.
   useEffect(() => {
     let cancelled = false;
+    let unsubscribe = () => {};
     void unlockAudio().then((ok) => {
-      if (!cancelled) setSoundBlocked(!ok);
+      if (cancelled) return;
+      setSoundBlocked(!ok);
+      // Audio may start a moment later (after the button's click): hide the button then.
+      if (!ok) unsubscribe = onAudioRunning(() => setSoundBlocked(false));
     });
     return () => {
       cancelled = true;
+      unsubscribe();
     };
   }, []);
 
@@ -148,9 +153,9 @@ export function Display({ initial }: { initial: PublicDisplayResponse }) {
         <button
           type="button"
           onClick={async () => {
-            const ok = await unlockAudio();
-            setSoundBlocked(!ok);
-            if (ok) speechSynthesis?.speak(new SpeechSynthesisUtterance('')); // unlock voice too
+            // Inside the click: unlock the voice too, even if resume() is still on its way.
+            speechSynthesis?.speak(new SpeechSynthesisUtterance(''));
+            if (await unlockAudio()) setSoundBlocked(false);
           }}
           className="fixed inset-x-0 bottom-6 mx-auto w-fit rounded-2xl bg-amber-400 px-8 py-5 text-3xl font-bold text-slate-950 shadow-2xl"
         >

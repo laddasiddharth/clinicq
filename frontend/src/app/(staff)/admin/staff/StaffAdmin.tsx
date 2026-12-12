@@ -10,6 +10,7 @@ import {
   StaffUpdateInput,
 } from '@clinicq/shared';
 import { type FormEvent, type SelectHTMLAttributes, useEffect, useState } from 'react';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Alert, Button, TextField } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { type FieldErrors, fieldErrors } from '@/lib/forms';
@@ -229,6 +230,7 @@ function StaffRow({
   const [errors, setErrors] = useState<FieldErrors>({});
   const [notice, setNotice] = useState<{ tone: 'info' | 'error'; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [askDeactivate, setAskDeactivate] = useState(false);
 
   async function run(fn: () => Promise<void>) {
     setBusy(true);
@@ -382,13 +384,31 @@ function StaffRow({
               <Button variant="secondary" onClick={() => setMode('password')} disabled={busy}>
                 Reset password
               </Button>
-              <Button variant="secondary" onClick={() => void toggleActive()} disabled={busy}>
+              <Button
+                variant="secondary"
+                // Deactivating logs them out at once: ask first. Reactivating is harmless.
+                onClick={() => (member.isActive ? setAskDeactivate(true) : void toggleActive())}
+                disabled={busy}
+              >
                 {member.isActive ? 'Deactivate' : 'Reactivate'}
               </Button>
             </>
           )}
         </div>
       )}
+
+      <ConfirmDialog
+        open={askDeactivate}
+        title={`Deactivate ${member.name}?`}
+        confirmLabel="Deactivate"
+        onCancel={() => setAskDeactivate(false)}
+        onConfirm={() => {
+          setAskDeactivate(false);
+          void toggleActive();
+        }}
+      >
+        <p>They are logged out everywhere at once and can’t log in until you reactivate them.</p>
+      </ConfirmDialog>
     </li>
   );
 }
