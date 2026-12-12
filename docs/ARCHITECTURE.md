@@ -84,7 +84,8 @@ The `UPDATE … RETURNING` takes the row lock; the unique `(queue_day_id, token_
 input: peopleAhead, lastDurations[] (minutes, up to 10 most recent done today),
        defaultAvg, queueStatus, sessionStartsInMin
 avg = lastDurations.length < 3 ? defaultAvg
-    : mean(lastDurations.filter(d => d <= 3 * median(lastDurations)))
+    : max(1, defaultAvg / 2,
+          mean(lastDurations.filter(d => median/3 <= d <= 3 * median)))   // D-52
 base = sessionStartsInMin>0 ? sessionStartsInMin : 0
 low  = base + peopleAhead * avg * 0.85     → round down to 5
 high = base + peopleAhead * avg * 1.15     → round up to 5 (min width 5)

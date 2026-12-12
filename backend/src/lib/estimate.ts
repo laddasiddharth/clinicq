@@ -6,8 +6,13 @@ import type { WaitEstimate } from '@clinicq/shared';
 
 /** Below this many consultations today, use the doctor's configured average. */
 export const MIN_SAMPLES = 3;
-/** Consultations longer than this × the median are outliers (doctor took a break, etc.). */
+/**
+ * Consultations longer than this × the median are outliers (doctor took a break, etc.), and so
+ * are those shorter than the median / this (Call next tapped for someone who had left).
+ */
 export const OUTLIER_FACTOR = 3;
+/** The average never drops below this share of the doctor's configured minutes (D-52). */
+export const MIN_SHARE_OF_DEFAULT = 0.5;
 /** The range shown to patients: avg × 0.85 … avg × 1.15, rounded out to 5 minutes. */
 const LOW_FACTOR = 0.85;
 const HIGH_FACTOR = 1.15;
@@ -22,15 +27,16 @@ export function median(values: readonly number[]): number {
 
 /**
  * Average consultation length in minutes from today's most recent durations.
- * Fewer than 3 samples → the doctor's default. Outliers (> 3 × median) are left out.
- * Never below 1 minute, so a run of instant "done" taps can't promise a zero wait.
+ * Fewer than 3 samples → the doctor's default. Outliers (> 3 × median or < median / 3) are left
+ * out. Never below half the doctor's default (nor 1 minute), so a run of instant "done" taps
+ * can't promise a near-zero wait (D-52).
  */
 export function rollingAverage(durations: readonly number[], defaultAvg: number): number {
   if (durations.length < MIN_SAMPLES) return defaultAvg;
-  const limit = OUTLIER_FACTOR * median(durations);
-  const kept = durations.filter((d) => d <= limit);
+  const mid = median(durations);
+  const kept = durations.filter((d) => d <= OUTLIER_FACTOR * mid && d >= mid / OUTLIER_FACTOR);
   const avg = kept.reduce((sum, d) => sum + d, 0) / kept.length;
-  return Math.max(1, avg);
+  return Math.max(1, defaultAvg * MIN_SHARE_OF_DEFAULT, avg);
 }
 
 export interface EstimateInput {

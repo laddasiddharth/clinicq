@@ -16,7 +16,7 @@ describe('rollingAverage', () => {
   });
 
   it('averages 3 or more samples', () => {
-    expect(rollingAverage([6, 10, 8], 20)).toBe(8);
+    expect(rollingAverage([6, 10, 8], 12)).toBe(8);
   });
 
   it('leaves out consultations longer than 3 × the median', () => {
@@ -26,8 +26,16 @@ describe('rollingAverage', () => {
     expect(rollingAverage([5, 6, 7, 18], 8)).toBe(9);
   });
 
-  it('never goes below 1 minute', () => {
-    expect(rollingAverage([0, 0, 0], 8)).toBe(1);
+  it('leaves out consultations shorter than the median / 3 (a rushed Call next)', () => {
+    // median 9 → limit 3: the two 0.2-minute taps are ignored.
+    expect(rollingAverage([0.2, 9, 0.2, 9, 9], 8)).toBe(9);
+  });
+
+  // D-52: a run of instant taps must not promise "under 5 min".
+  it("never goes below half the doctor's set average, nor below 1 minute", () => {
+    expect(rollingAverage([0, 0, 0], 8)).toBe(4);
+    expect(rollingAverage([0.1, 0.1, 0.1, 0.1], 10)).toBe(5);
+    expect(rollingAverage([0, 0, 0], 1)).toBe(1);
   });
 });
 
